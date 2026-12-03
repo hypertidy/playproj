@@ -87,5 +87,23 @@ check(idx.every((r) => r.squares.some((q) => q === r.ref)), "an index ref not am
 const casey = G.describe(110.5269, -66.2823);
 check(casey.zone === 49 && casey.gzd === "49D" && casey.square === "DG" && Math.abs(G.zoneWidth(-66.2823) - 269e3) < 1e3, `Casey ${casey.mgrs}`);
 
+// the AADC's Map 5 of Casey (data/casey-map5.json, from test/make-casey-map.py): on UTM 49S with
+// north up, its frame round the station, the Red Shed pin on the shed, and its 15" meridian
+// ticks (measured on the image at columns 178.5, 835.5 and 1492.5 of the top row) where this
+// projection puts those meridians
+const cm = JSON.parse(fs.readFileSync(new URL("../data/casey-map5.json", import.meta.url)));
+const [x0, dx, rx, y0, ry, dy] = cm.transform;
+check(cm.crs === "EPSG:32749" && Math.abs(rx / dx) < 1e-3 && Math.abs(ry / dy) < 1e-3, `Casey map not north up on 49S: ${cm.crs} ${cm.transform}`);
+const fw = cm.width * dx, fh = -cm.height * dy;
+check(Math.abs(fw - 773) < 2 && Math.abs(fh - 473) < 2, `Casey map frame ${fw} x ${fh} m`);
+const shed = G.describe(110.52664, -66.28258);
+check(Math.hypot(shed.e - cm.redShed[0], shed.n - cm.redShed[1]) < 2, `Red Shed pin ${shed.e},${shed.n} vs ${cm.redShed}`);
+check(casey.e > x0 && casey.e < x0 + fw && casey.n < y0 && casey.n > y0 - fh, "Casey (station.js) off the map");
+for (const [sec, col] of [[15, 178.5], [30, 835.5], [45, 1492.5]]) {
+  const [, lat] = M.fromUTM(49, true, x0 + col * dx, y0);
+  const u = M.toUTM(110 + 31 / 60 + sec / 3600, lat, 49, true);
+  check(Math.abs(u.e - (x0 + col * dx)) < 1, `110 31'${sec}" off the map's tick by ${(u.e - x0 - col * dx).toFixed(2)} m`);
+}
+
 if (fails) { console.log(`${fails} failures`); process.exit(1); }
 console.log("gridref ok");
