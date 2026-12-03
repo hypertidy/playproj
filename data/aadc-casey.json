@@ -1,11 +1,13 @@
 {
+ "station": "casey",
  "title": "Map 5, Casey Buildings and Structures",
+ "label": "Map 5",
  "catalogue": 15879,
  "date": "2023-08",
  "source": "https://data.aad.gov.au/database/mapcat/casey/Map_5_casey_buildings_and_structures_IEE_a4_400dpi_15879.pdf",
  "licence": "CC BY 4.0, (c) Commonwealth of Australia 2023 (Australian Antarctic Division)",
  "crs": "EPSG:32749",
- "image": "casey-map5.webp",
+ "image": "aadc-casey.webp",
  "width": 2716,
  "height": 1660,
  "transform": [
@@ -30,8 +32,19 @@
    536
   ]
  ],
- "redShed": [
+ "tick": 15,
+ "pin": [
+  "the Red Shed",
   478753.8,
   2648511.4
- ]
+ ],
+ "gnss": {
+  "code": "CAS1",
+  "xyz": [
+   -901776.221,
+   2409383.497,
+   -5816748.487
+  ],
+  "log": "https://files.igs.org/pub/station/log/cas100ata_20251027.log"
+ }
 }

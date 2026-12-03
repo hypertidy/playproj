@@ -1,0 +1,37 @@
+{
+ "station": "davis",
+ "title": "Map 4, Davis Buildings and Structures",
+ "label": "Map 4",
+ "catalogue": 15894,
+ "date": "2023-08",
+ "source": "https://data.aad.gov.au/database/mapcat/davis/Map_4_davis_building_and_structures_IEE_a4_400dpi_15894.pdf",
+ "licence": "CC BY 4.0, (c) Commonwealth of Australia 2023 (Australian Antarctic Division)",
+ "crs": "EPSG:32743",
+ "image": "aadc-davis.webp",
+ "width": 2716,
+ "height": 1660,
+ "transform": [
+  620568.8010950689,
+  0.26913872594423444,
+  -7.474306616015414e-05,
+  2390162.085862266,
+  -0.00024255549171461064,
+  -0.26901121156899344
+ ],
+ "hide": [],
+ "tick": 15,
+ "pin": [
+  "the living quarters",
+  620913.2,
+  2389883.5
+ ],
+ "gnss": {
+  "code": "DAV1",
+  "xyz": [
+   486854.5948,
+   2285099.1548,
+   -5914955.7458
+  ],
+  "log": "https://files.igs.org/pub/station/log/dav100ata_20260730.log"
+ }
+}

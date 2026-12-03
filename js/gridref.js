@@ -22,8 +22,9 @@
 // Zealand's NZTM and its Topo50 sheets (src/core/nzgrid.js, LINZ's sheet list).
 // In Carnarvon, Western Australia, where no street atlas is published openly,
 // it makes the made-up directory's street index from OpenStreetMap's streets.
-// At Casey the story starts on the Australian Antarctic Data Centre's map of
-// the station, drawn on UTM zone 49 itself, and Part 2 is about that map.
+// At Casey, Davis and Mawson the story starts on the Australian Antarctic Data
+// Centre's map of the station, drawn on the station's own UTM zone, and Part 2
+// is about that map.
 
 import * as M from "../src/core/mgrs.js";
 import * as G from "../src/core/gridref.js";
@@ -33,7 +34,7 @@ import * as R from "../src/core/mapref.js";
 import { shift } from "../src/core/vicgrid.js";
 import * as O from "../src/core/osgb.js";
 import * as Z from "../src/core/nzgrid.js";
-import { STATIONS } from "../src/core/station.js";
+import { STATIONS, geodetic } from "../src/core/station.js";
 import { loadCoastline } from "./data.js";
 
 const $ = (id) => document.getElementById(id);
@@ -54,17 +55,37 @@ const PLACES = [
   ["Fern Tree, Tasmania", 147.2625, -42.9216],
   ["Hobart GPO, Tasmania", 147.3272, -42.8821],
   ["Carnarvon, Western Australia", 113.6571, -24.8838],
-  ["Mawson station, Antarctica", 62.8738, -67.6027],
   ["Casey station, Antarctica", 110.52664, -66.28258],
-  ["Davis station, Antarctica", 77.9675, -68.5765],
+  ["Davis station, Antarctica", 77.96732, -68.57704],
+  ["Mawson station, Antarctica", 62.87426, -67.60326],
+  ["Atlas Cove, Heard Island", 73.3917, -53.0192],
+  ["Port Mathurin, Rodrigues", 63.4167, -19.6833],
   ["Quito, Ecuador", -78.4678, -0.1807],
   ["Greenwich, England", -0.0015, 51.4779],
   ["Wellington, New Zealand", 174.7762, -41.2865],
   ["Tromso, Norway", 18.9553, 69.6496]
 ];
 
-// towns up the zone from an Antarctic station, for the same-zone step looking north
-const TOWNS = [{ name: "Carnarvon", region: "Western Australia", lon: 113.6571, lat: -24.8838 }];
+// places up the zone from an Antarctic station, for the same-zone step looking north
+const TOWNS = [
+  { name: "Carnarvon", region: "Western Australia", via: "across the Southern and Indian Oceans", lon: 113.6571, lat: -24.8838 },
+  { name: "Atlas Cove", region: "Heard Island", via: "across the Southern Ocean", lon: 73.3917, lat: -53.0192,
+    about: "where ANARE kept a station from 1947 to 1955" },
+  { name: "Port Mathurin", region: "Rodrigues", via: "across the Southern and Indian Oceans", lon: 63.4167, lat: -19.6833,
+    about: "the island's main town" }
+];
+// what the page says about each AADC station map beyond its numbers
+const STATION_NOTES = {
+  casey: {
+    pin: "where the station lives", left: "Its legend and the Casey Wharf inset are left off.",
+    aside: `The AADC's older map of the station's search zones (2008, Map Catalogue No. 13520) printed this grid on the page
+      every 50 m, the way a topographic map prints its kilometre lines.`
+  },
+  // the map labels its meridians but draws no ticks; its labels are 180 m apart, centre to
+  // centre (measured on the image), where 15" of longitude is 170 m
+  davis: { labels: 180 },
+  mawson: { pin: "where the station lives" }
+};
 // a place's "lon,lat" in PLACES, by the start of its name
 const placeOf = (name) => { const p = PLACES.find((q) => q[0].startsWith(name)); return p ? `${p[1]},${p[2]}` : null; };
 
@@ -98,8 +119,9 @@ let NZ = null, NZD = null;
 let TS = null, SX = null, pick = null;
 // the Antarctic station down the pin's zone (or, from a station, the town up it)
 let STN = null;
-// the AADC's map of Casey (data/casey-map5.json and .webp), and the pin on it
-let CM = null, CA = null;
+// the AADC's station maps (data/aadc-<station>.json and .webp), and the one
+// under the pin with the pin's place on it
+let AM = [], CA = null;
 let fwd = null, inv = null;
 
 function setPlace() {
@@ -153,11 +175,13 @@ function setPlace() {
     if (Math.hypot(d.e - D.e, d.n - D.n) > 50e3) { STN = { ...s, d }; break; }
   }
   CA = null;
-  if (CM && zone === 49 && south) {
-    const t = CM.transform, f = { E0: t[0], E1: t[0] + CM.width * t[1], N1: t[3], N0: t[3] + CM.height * t[5] };
+  if (south) for (const m of AM) {
+    if (Number(m.crs.split(":")[1]) - 32700 !== zone) continue;
+    const f = mapFrame(m);
     if (D.e > f.E0 - 3000 && D.e < f.E1 + 3000 && D.n > f.N0 - 3000 && D.n < f.N1 + 3000) {
-      CA = { frame: f, redShed: Math.hypot(D.e - CM.redShed[0], D.n - CM.redShed[1]) < 40 };
-      if (!CM.img) { CM.img = new Image(); CM.img.onload = schedule; CM.img.src = new URL(`../data/${CM.image}`, import.meta.url); }
+      CA = { m, frame: f, name: STATIONS[m.station].name, note: STATION_NOTES[m.station] || {}, atPin: Math.hypot(D.e - m.pin[1], D.n - m.pin[2]) < 40 };
+      if (!m.img) { m.img = new Image(); m.img.onload = schedule; m.img.src = new URL(`../data/${m.image}`, import.meta.url); }
+      break;
     }
   }
   STEPS = buildSteps();
@@ -199,6 +223,10 @@ function buildSteps() {
   const eq = south ? 1e7 : 0;
   const fromEq = south ? 1e7 - Math.floor(d.n) : Math.floor(d.n);
   const edgeEq = G.zoneWidth(0) / 2, widthHere = G.zoneWidth(P.lat);
+  // the zone's nearer edge, for a pin close to it (Davis is 1.3 km from 78E)
+  const edgeSide = d.fromCM >= 0 ? "east" : "west", edgeLon = lon0 + (d.fromCM >= 0 ? 3 : -3);
+  const edgeZone = d.fromCM >= 0 ? (zone % 60) + 1 : ((zone + 58) % 60) + 1;
+  const toEdge = Math.abs(fwd(edgeLon, P.lat)[0] - d.e), edgeNear = toEdge < 1500;
   const kEdge = G.scaleAndConvergence(lon0 + 3, 0, zone).k, off = G.trueScaleOffset(P.lat, zone);
   const poleN = G.poleNorthing(south), [oLon, oLat] = d.origin;
   const aus = south && P.lon > 110 && P.lon < 156 && P.lat > -45;
@@ -232,17 +260,20 @@ function buildSteps() {
       after the grid reference story.</p>`,
     cam: realCam, L: { tiles: 1, real: 1 }, rows: ["atl"], hi: ["atl"], click: true
   });
-  else if (CA) S.push({
-    title: CA.redShed ? "Map 5: the Red Shed" : "Map 5",
-    body: `<p>Here is ${CA.redShed ? "the Red Shed at Casey station, Antarctica, where the station lives," : nm} on the Australian Antarctic Data Centre's
-      map of Casey's buildings and structures (Map 5, Map Catalogue No. 15879, 2023). A station map finds a building the way a
-      street directory finds a street: by name, on a sheet you have in your hand.</p>
-      <p>The AADC drew it on <b>WGS 84 / UTM zone 49S</b>, and that is the grid this page draws on, so the map lands here as a
-      rectangle without bending. What do the numbers of that grid mean?</p>
-      <p class="hint">Map: Australian Antarctic Data Centre, &copy; Commonwealth of Australia 2023, CC BY 4.0. Its legend and the
-      Casey Wharf inset are left off. There is more on the map after the grid reference story.</p>`,
-    cam: caseyCam(), L: { tiles: 0.7, aadc: 1 }, rows: ["atl"], hi: ["atl"], click: true
-  });
+  else if (CA) {
+    const m = CA.m, yr = m.date.slice(0, 4), pin = m.pin[0];
+    S.push({
+      title: CA.atPin ? `${m.label}: ${pin}` : m.label,
+      body: `<p>Here is ${CA.atPin ? `${pin}${CA.note.pin ? `, ${CA.note.pin},` : ""} at ${P.full},` : nm} on the Australian Antarctic Data
+        Centre's <i>${m.title}</i> (Map Catalogue No. ${m.catalogue}, ${yr}). A station map finds a building the way a street
+        directory finds a street: by name, on a sheet you have in your hand.</p>
+        <p>The AADC drew it on <b>WGS 84 / UTM zone ${zone}S</b>, and that is the grid this page draws on, so the map lands here as a
+        rectangle without bending. What do the numbers of that grid mean?</p>
+        <p class="hint">Map: Australian Antarctic Data Centre, &copy; Commonwealth of Australia ${yr}, CC BY 4.0.${CA.note.left ? ` ${CA.note.left}` : ""}
+        There is more on the map after the grid reference story.</p>`,
+      cam: mapCam(), L: { tiles: 0.7, aadc: 1 }, rows: ["atl"], hi: ["atl"], click: true
+    });
+  }
   else S.push({
     title: `Map ${a.page}, square ${a.letter}${a.number}`,
     body: `<p>Here is ${P.full}, the way a street directory shows it: <b>Map ${a.page}, square ${a.letter}${a.number}</b>${SX && SX.near ? `,
@@ -263,8 +294,10 @@ function buildSteps() {
       ${grp(Math.floor(d.n / 1000) * 1000)} m north.</p>
       <p>Read across first, then up ("along the corridor, then up the stairs"): ${nm} is in the square east of line
       ${d.six[0].slice(0, 2)} and north of line ${d.six[1].slice(0, 2)}, the four-figure reference
-      <b>${d.six[0].slice(0, 2)}${d.six[1].slice(0, 2)}</b>.</p>`,
-    cam: { E: d.e, N: d.n, span: 3600 }, L: { tiles: 0.85, atlas: 0.25, grid: 1 }, rows: ["atl", "six"], hi: ["d-km"]
+      <b>${d.six[0].slice(0, 2)}${d.six[1].slice(0, 2)}</b>.</p>
+      ${edgeNear ? `<p>The pink line ${(toEdge / 1000).toFixed(1)} km ${edgeSide} is ${lonName(edgeLon)}, the edge of zone ${zone}. Past it
+      the national grid is zone ${edgeZone}'s, and every number on this page would be different.</p>` : ""}`,
+    cam: { E: d.e, N: d.n, span: 3600 }, L: { tiles: 0.85, atlas: 0.25, grid: 1, edges: edgeNear ? 1 : 0 }, rows: ["atl", "six"], hi: ["d-km"]
   });
   S.push({
     title: "Six figures: 100 metres",
@@ -339,15 +372,15 @@ function buildSteps() {
     const go = `<a href="#" data-place="${placeOf(STN.name) || `${STN.lon},${STN.lat}`}">Start the story at ${STN.name}</a>`;
     if (STN.town) S.push({
       title: `${STN.name}, in the same zone`,
-      body: `<p>Now turn round. Zone ${zone} runs north from ${nm} across the Southern and Indian Oceans to ${STN.region}, and
-        ${STN.name} is in it too: <b>E ${grp(s.e)}, N ${grp(s.n)}</b>, in grid zone <b>${s.gzd}</b>. Its northing is
+      body: `<p>Now turn round. Zone ${zone} runs north from ${nm} ${STN.via} to ${STN.region}, and
+        ${STN.name}${STN.about ? `, ${STN.about},` : ""} is in it too: <b>E ${grp(s.e)}, N ${grp(s.n)}</b>, in grid zone <b>${s.gzd}</b>. Its northing is
         10 000 000 - <b class="c-km">${grp(fromEqS)}</b>: ${STN.name} is ${grp(fromEqS / 1000)} km of grid south of the
         equator, and ${grp((s.n - d.n) / 1000)} km of grid north of ${nm}.</p>
         <p>It is the same grid the whole way: the same central meridian, the same E 500 000 and N 10 000 000, the grid lines
         still straight and square. The Earth under it is what changes. Zone ${zone}'s six degrees are
         <b>${grp(G.zoneWidth(STN.lat) / 1000)} km</b> wide at ${STN.name} and ${grp(widthHere / 1000)} km here.
-        ${STN.name} is ${grp(Math.abs(s.fromCM) / 1000)} km ${s.fromCM < 0 ? "west" : "east"} of ${lonName(lon0)}, near the
-        zone's edge, where the scale is ${s.k.toFixed(6)}: a kilometre of ground is ${(s.k * 1000).toFixed(1)} m of grid there,
+        ${STN.name} is ${grp(Math.abs(s.fromCM) / 1000)} km ${s.fromCM < 0 ? "west" : "east"} of ${lonName(lon0)}${Math.abs(s.fromCM) > 0.35 * G.zoneWidth(STN.lat) ? ", near the zone's edge," : ","}
+        where the scale is ${s.k.toFixed(6)}: a kilometre of ground is ${(s.k * 1000).toFixed(1)} m of grid there,
         and ${(d.k * 1000).toFixed(1)} m here.</p>
         <p>Its MGRS reference is <b>${s.mgrs}</b>. ${go}.</p>`,
       cam: { E: 5e5, N: (top + bottom) / 2, span: top - bottom },
@@ -455,12 +488,12 @@ function buildSteps() {
         <li><b>N ${grp(d.n)}</b> = ${south ? `10 000 000 false northing - ${grp(fromEq)} m south of the equator` : `${grp(d.n)} m north of the equator`}.</li>
         <li><b>${d.square}</b>: the 100 km square, standing in for the leading ${G.splitDigits(d.e).hundredKm} and ${G.splitDigits(d.n).hundredKm}.</li>
         <li><b>${d.six.join(" ")}</b> and <b>${d.eight.join(" ")}</b>: the 100 m and 10 m squares inside it.</li>
-        ${CA ? `<li><b>Map 5</b>: the AADC's map of Casey, drawn on this same grid.</li>`
+        ${CA ? `<li><b>${CA.m.label}</b>: the AADC's map of ${CA.name}, drawn on this same grid.</li>`
           : `<li><b>${T ? [T.sa && T.sa.label, T.mb && T.mb.label].filter(Boolean).join("</b> and <b>") : `Map ${a.page} ${a.letter}${a.number}`}</b>: a page in a
           book${SX && SX.near ? `, whose index lists ${SX.near.name} at ${SX.near.ref.page} ${SX.near.ref.letter}${SX.near.ref.number}` : ""}.</li>`}
         <li>All of it on a cylinder ${M.K0} the size of the Earth, true to scale ${grp(off / 1000)} km either side of ${lonName(lon0)}.</li>
       </ul>`,
-    cam: T ? realCam : CA ? caseyCam() : { E: pageC[0] - 700, N: pageC[1] + 300, span: 6400 },
+    cam: T ? realCam : CA ? mapCam() : { E: pageC[0] - 700, N: pageC[1] + 300, span: 6400 },
     L: T ? { tiles: 1, real: 1, grid: 0.6 } : CA ? { tiles: 0.7, aadc: 1, grid: 0.6 } : { tiles: 1, atlas: 1, pages: 1, grid: 0.6, near: SX ? 1 : 0 },
     rows: ["atl", "six", "eight", "mgrs", "mga", "zone"], hi: ["all"]
   });
@@ -473,91 +506,147 @@ function buildSteps() {
   if (U) S.push(...ukSteps());
   if (NZ) S.push(...nzSteps());
   if (SX) S.push(...streetSteps());
-  if (CA) S.push(...caseySteps());
+  if (CA) S.push(...stationSteps());
   return S;
 }
 
-// ---------------------------------------------------------------- Casey's map
+// ---------------------------------------------------------------- the AADC's station maps
 
-function caseyCam(pad = 1.04) {
+// a map's frame: its corners on the grid (it may be turned a hair off grid
+// north) and their bounds
+function mapFrame(m) {
+  const [x0, dx, rx, y0, ry, dy] = m.transform;
+  const corners = [[0, 0], [m.width, 0], [m.width, m.height], [0, m.height]].map(([i, j]) => [x0 + i * dx + j * rx, y0 + i * ry + j * dy]);
+  const es = corners.map((c) => c[0]), ns = corners.map((c) => c[1]);
+  return { corners, E0: Math.min(...es), E1: Math.max(...es), N0: Math.min(...ns), N1: Math.max(...ns) };
+}
+
+function mapCam(pad = 1.04) {
   const f = CA.frame;
   return { E: (f.E0 + f.E1) / 2, N: (f.N0 + f.N1) / 2, span: Math.max(f.N1 - f.N0, (f.E1 - f.E0) / 1.15) * pad };
 }
 
-function caseySteps() {
-  const S = [], nm = P.name, f = CA.frame, w = f.E1 - f.E0, h = f.N1 - f.N0, conv = D.conv;
+// the station's ARGN receiver, from the geocentric X, Y, Z in its IGS site log
+function receiver() {
+  const g = CA.m.gnss;
+  if (!g) return null;
+  const [lon, lat] = geodetic(...g.xyz), [e, n] = fwd(lon, lat);
+  return { ...g, lon, lat, e, n };
+}
+
+function stationSteps() {
+  const S = [], nm = P.name, m = CA.m, f = CA.frame, w = f.E1 - f.E0, h = f.N1 - f.N0, conv = D.conv, note = CA.note, stn = CA.name;
   const drift = h * Math.tan(Math.abs(conv) * D2R), convEdge = G.scaleAndConvergence(lon0 + 3, P.lat, zone).conv;
+  const half = G.zoneWidth(P.lat) / 2, side = D.fromCM >= 0 ? "east" : "west", edgeLon = lon0 + (D.fromCM >= 0 ? 3 : -3);
+  const toEdge = Math.abs(fwd(edgeLon, P.lat)[0] - D.e);
   const link = (name, ll) => `<a href="#" data-place="${ll}">${name}</a>`;
-  const others = ["davis", "mawson"].map((k) => STATIONS[k]).map((s) => ({ ...s, z: M.zoneOf(s.lon, s.lat), g: G.describe(s.lon, s.lat).gzd }));
+  // the map's first meridians, and how far apart they are here
+  const t = m.tick / 3600, lonW = inv(f.E0, f.N1)[0], k0 = Math.ceil(lonW / t);
+  const tickM = Math.abs(fwd(P.lon + t, P.lat)[0] - fwd(P.lon, P.lat)[0]);
   S.push({
-    part: { title: "Part 2: Casey's maps", hint: "The Australian Antarctic Data Centre's station maps, on UTM zone 49." },
+    part: { title: `Part 2: ${stn}'s map`, hint: `The Australian Antarctic Data Centre's map of ${stn}, on UTM zone ${zone}.` },
     title: "A map drawn on this grid",
-    body: `<p>The AADC's Map 5 is drawn on WGS 84 / UTM zone 49S (EPSG:32749), the grid this page draws Casey on, so its frame
+    body: `<p>The AADC's map is drawn on WGS 84 / UTM zone ${zone}S (${m.crs}), the grid this page draws ${stn} on, so its frame
       is a rectangle of eastings and northings: E ${grp(f.E0)} to ${grp(f.E1)} and N ${grp(f.N0)} to ${grp(f.N1)}, ${grp(w)} by
       ${grp(h)} m of grid. It lands here as the AADC drew it, with nothing bent. The corners are not whole metres: the frame was
       set round the station, not on the grid lines.</p>
-      <p>Web map tiles are drawn in Web Mercator, and this page bends them onto the grid a few triangles at a time. At Casey's
+      <p>Web map tiles are drawn in Web Mercator, and this page bends them onto the grid a few triangles at a time. At ${stn}'s
       latitude Web Mercator stretches everything ${(1 / Math.cos(P.lat * D2R)).toFixed(1)} times.</p>
-      <p>The AADC's older map of the station's search zones (2008, Map Catalogue No. 13520) printed this grid on the page every
-      50 m, the way a topographic map prints its kilometre lines.</p>`,
-    cam: caseyCam(1.3), L: { tiles: 0.5, aadc: 1, frame: 1, grid: 0.8 }, rows: ["atl", "mga"], hi: ["atl"]
+      ${note.aside ? `<p>${note.aside}</p>` : ""}`,
+    cam: mapCam(1.3), L: { tiles: 0.5, aadc: 1, frame: 1, grid: 0.8 }, rows: ["atl", "mga"], hi: ["atl"]
   });
+  const ticks = note.labels
+    ? `<p>The map's arrow points to true north (TN). Its red labels along the top name meridians every ${m.tick} seconds, but the
+      map draws no ticks, and its labels are spread wide: they are about ${note.labels} m apart, where ${m.tick} seconds of
+      longitude is ${grp(tickM)} m here. The white lines are the meridians themselves, worked out by this page from its own
+      projection. The frame, and the grid lines (the cyan one runs through the pin), point to grid north.</p>`
+    : `<p>The map's arrow points to true north (TN), and its red ticks along the top mark meridians every ${m.tick} seconds:
+      ${dms(k0 * t)}, ${dms((k0 + 1) * t)} and so on. The white lines are those meridians, worked out by this page from its
+      own projection, and they land on the AADC's ticks. Its frame, and the grid lines (the cyan one runs through the pin),
+      point to grid north.</p>`;
+  const other = edgeLon > lon0 ? (zone % 60) + 1 : ((zone + 58) % 60) + 1, there = M.toUTM(P.lon, P.lat, other, true);
   S.push({
     title: "True north and grid north",
-    body: `<p>The map's arrow points to true north (TN), and its red ticks along the top mark meridians every 15 seconds:
-      110${DEG}31'15"E, 110${DEG}31'30"E and so on. The white lines are those meridians, worked out by this page from its
-      own projection, and they land on the AADC's ticks. Its frame, and the grid lines (the cyan one runs through the pin),
-      point to grid north.</p>
+    body: `${ticks}
       <p>At ${nm} the meridians lean <b>${Math.abs(conv).toFixed(2)}${DEG} ${conv >= 0 ? "east" : "west"}</b> of grid north. That is
-      ${drift.toFixed(1)} m over the map's ${grp(h)} m of height, a few pixels here, which is why the map carries a TN arrow.</p>
-      <p>The lean is small because Casey is only ${grp(Math.abs(D.fromCM) / 1000)} km from ${lonName(lon0)}. It grows towards the
-      zone's edges, ${grp(G.zoneWidth(P.lat) / 2000)} km either side at this latitude, where it reaches
-      ${Math.abs(convEdge).toFixed(1)}${DEG}. The scale here is ${D.k.toFixed(6)}: a 200 m walk on the ground is
-      ${(200 * D.k).toFixed(2)} m of grid.</p>`,
-    cam: caseyCam(1.08), L: { tiles: 0.3, aadc: 0.8, grid: 0.6, meridian: 1 }, rows: ["mga", "scale"], hi: ["kk"]
+      ${drift.toFixed(1)} m over the map's ${grp(h)} m of height, ${drift < 5 ? "a few pixels here" : "plain to see here"}.</p>
+      <p>${Math.abs(D.fromCM) < half / 2
+        ? `The lean is small because ${stn} is only ${grp(Math.abs(D.fromCM) / 1000)} km from ${lonName(lon0)}. It grows towards the
+          zone's edges, ${grp(half / 1000)} km either side at this latitude, where it reaches ${Math.abs(convEdge).toFixed(1)}${DEG}.`
+        : `The lean is large because ${stn} is ${grp(Math.abs(D.fromCM) / 1000)} km ${side} of ${lonName(lon0)}, out near the zone's
+          ${side} edge, which is ${grp(half / 1000)} km from the central meridian at this latitude.`}
+      The scale here is ${D.k.toFixed(6)}: a 200 m walk on the ground is ${(200 * D.k).toFixed(2)} m of grid.</p>
+      ${toEdge < 10e3 ? `<p>${lonName(edgeLon)}, the zone's ${side} edge, is only ${(toEdge / 1000).toFixed(1)} km ${side} of the pin. Past it
+      the national grid is zone ${other}'s, where ${CA.atPin ? m.pin[0] : nm} would be E ${grp(there.e)}, N ${grp(there.n)}. The
+      AADC keeps all of ${stn} on zone ${zone}, and so does this page.</p>` : ""}`,
+    cam: mapCam(1.2), L: { tiles: 0.3, aadc: 0.8, grid: 0.6, meridian: 1 }, rows: ["mga", "scale"], hi: ["kk"]
   });
+  const g = receiver();
+  if (g) S.push({
+    title: "A receiver that knows where it is",
+    body: `<p>The blue symbol is ${stn}'s receiver in the Australian Regional GNSS Network, ${g.code}: a GPS antenna on a fixed
+      mount, tracking satellites all day, every day. Its <a href="${g.log}">site log</a> at the International GNSS Service gives the
+      antenna's position as ${["X", "Y", "Z"].map((a, k) => `${a} ${g.xyz[k] < 0 ? "-" : ""}${grp(Math.abs(g.xyz[k]))}`).join(", ")} m from the centre of the Earth.</p>
+      <p>That is ${Math.abs(g.lat).toFixed(5)}${DEG}S ${g.lon.toFixed(5)}${DEG}E, or <b>E ${grp(g.e)}, N ${grp(g.n)}</b> on zone ${zone}.
+      The ring is drawn there by this page, from those three numbers alone, and the AADC's symbol is inside it: two routes to the
+      same grid that agree to about a metre.</p>`,
+    cam: { E: g.e, N: g.n, span: 160 }, L: { tiles: 0.3, aadc: 1, grid: 0.5, gnss: 1 }, rows: ["mga"], hi: ["d-e"]
+  });
+  const others = ["casey", "davis", "mawson"].filter((k) => k !== m.station).map((k) => STATIONS[k])
+    .map((s) => ({ ...s, z: M.zoneOf(s.lon, s.lat), g: G.describe(s.lon, s.lat).gzd, dir: s.lon < P.lon ? "west" : "east" }))
+    .sort((a, b) => Math.abs(a.lon - P.lon) - Math.abs(b.lon - P.lon));
+  const up = STN && STN.town ? `, or go back up zone ${zone} to ${link(STN.name, placeOf(STN.name) || `${STN.lon},${STN.lat}`)}` : "";
   S.push({
     title: "Other stations, other zones",
-    body: `<p>Each station sits in its own zone. ${nm} is in <b>${D.gzd}</b>; further west along the coast,
-      ${others.map((s) => `${s.name} is in ${s.g}, with E 500 000 on ${lonName(M.centralMeridian(s.z))}`).join(", and ")}. A map of
-      either drawn the same way is on its own zone's grid. The same numbers name a different place in each zone, so a
+    body: `<p>Each station sits in its own zone. ${nm} is in <b>${D.gzd}</b>;
+      ${others.map((s, i) => `${s.name}, ${i && s.dir === others[0].dir ? `further ${s.dir}` : `to the ${s.dir}`}, is in ${s.g}, with E 500 000 on ${lonName(M.centralMeridian(s.z))}`).join(", and ")}.
+      The AADC draws each station's map on its own zone's grid. The same numbers name a different place in each zone, so a
       station's grid reference needs its zone with it.</p>
-      <p>Start the story at ${others.map((s) => link(s.name, placeOf(s.name) || `${s.lon},${s.lat}`)).join(" or ")}, or go back up
-      zone ${zone} to ${link("Carnarvon", placeOf("Carnarvon"))}. The <a href="./aatgrid.html">AAT grid</a> page tiles the
-      Australian Antarctic Territory across these zones.</p>`,
+      <p>Start the story at ${others.map((s) => link(s.name, placeOf(s.name) || `${s.lon},${s.lat}`)).join(" or ")}${up}. The
+      <a href="./aatgrid.html">AAT grid</a> page tiles the Australian Antarctic Territory across these zones.</p>`,
     cam: { globe: [90, -70], zoom: 1.8 }, L: { zones: 1, bandsLight: 0.4, stations: 1 }, rows: ["zone"], hi: ["d-gzd"]
   });
   return S;
 }
 
 // the AADC's map, placed by its own geotransform (it is on this grid already),
-// with its legend and wharf inset left out
+// with any parts that are not this map (Casey's legend and wharf inset) left out
 function drawAADC(ctx, v, dpr) {
-  const img = CM.img;
+  const m = CA.m, img = m.img;
   if (!img || !img.complete || !img.naturalWidth) return;
-  const [x0, dx, rx, y0, ry, dy] = CM.transform, s = v.s;
+  const [x0, dx, rx, y0, ry, dy] = m.transform, s = v.s;
   ctx.save();
   ctx.setTransform(dpr * dx * s, -dpr * ry * s, dpr * rx * s, -dpr * dy * s, dpr * (v.w / 2 + (x0 - v.cam.E) * s), dpr * (v.h / 2 - (y0 - v.cam.N) * s));
-  ctx.beginPath(); ctx.rect(0, 0, CM.width, CM.height);
-  for (const [i0, j0, i1, j1] of CM.hide) ctx.rect(i0, j0, i1 - i0, j1 - j0);
+  ctx.beginPath(); ctx.rect(0, 0, m.width, m.height);
+  for (const [i0, j0, i1, j1] of m.hide) ctx.rect(i0, j0, i1 - i0, j1 - j0);
   ctx.clip("evenodd");
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(img, 0, 0, CM.width, CM.height);
+  ctx.drawImage(img, 0, 0, m.width, m.height);
   ctx.restore();
 }
 function drawFrame(ctx, v) {
-  const f = CA.frame, [x0, y0] = v.px(f.E0, f.N1), [x1, y1] = v.px(f.E1, f.N0);
-  ctx.strokeStyle = C.tm; ctx.lineWidth = 2.5; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
-  label(ctx, `E ${grp(f.E0)}, N ${grp(f.N1)}`, x0, y0 - 12, { size: 13, bold: true, color: C.tm });
-  label(ctx, `E ${grp(f.E1)}, N ${grp(f.N0)}`, x1, y1 + 14, { size: 13, bold: true, color: C.tm, align: "right" });
+  const c = CA.frame.corners.map(([e, n]) => v.px(e, n));
+  ctx.strokeStyle = C.tm; ctx.lineWidth = 2.5;
+  ctx.beginPath(); c.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.stroke();
+  const [tl, , br] = CA.frame.corners;
+  label(ctx, `E ${grp(tl[0])}, N ${grp(tl[1])}`, c[0][0], c[0][1] - 12, { size: 13, bold: true, color: C.tm });
+  label(ctx, `E ${grp(br[0])}, N ${grp(br[1])}`, c[2][0], c[2][1] + 14, { size: 13, bold: true, color: C.tm, align: "right" });
 }
-// meridians at the map's own ticks, every 15 seconds of longitude, from this
-// page's projection, and the grid line through the pin
-const TICK = 15 / 3600;
+function drawReceiver(ctx, v) {
+  const g = receiver();
+  if (!g) return;
+  const [x, y] = v.px(g.e, g.n);
+  ctx.strokeStyle = "#ff4fd8"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(x, y, 16, 0, 2 * Math.PI); ctx.stroke();
+  label(ctx, `${g.code}, from its site log`, x + 22, y - 9, { size: 14, bold: true, color: "#ffc2f2" });
+  label(ctx, `E ${grp(g.e)}, N ${grp(g.n)}`, x + 22, y + 9, { size: 12, color: "#ffc2f2" });
+}
+// meridians at the map's own ticks (every 15 or 20 seconds of longitude), from
+// this page's projection, and the grid line through the pin
 const dms = (lon) => { const t = Math.round(lon * 3600); return `${Math.floor(t / 3600)}${DEG}${String(Math.floor((t % 3600) / 60)).padStart(2, "0")}'${String(t % 60).padStart(2, "0")}"E`; };
 function drawMeridians(ctx, v) {
   const latB = inv(v.cam.E, v.N0)[1] - 0.002, latT = inv(v.cam.E, v.N1)[1] + 0.002;
-  const lonW = inv(v.E0, v.cam.N)[0], lonE = inv(v.E1, v.cam.N)[0], f = CA.frame;
+  const lonW = inv(v.E0, v.cam.N)[0], lonE = inv(v.E1, v.cam.N)[0], f = CA.frame, TICK = CA.m.tick / 3600;
   // labels just above the map's top edge, beside its own ticks
   const yTop = v.px(0, f.N1)[1] - 16, latL = inv(v.cam.E, f.N1 + 16 / v.s)[1];
   for (let k = Math.ceil(lonW / TICK); k * TICK <= lonE; k++) {
@@ -1284,7 +1373,7 @@ function renderSteps() {
 function renderRefbar() {
   const d = D, a = d.atlas;
   const rows = {
-    atl: CA ? `<span class="k">Station map</span><span class="v"><i class="atl">AADC Map 5</i> <i class="atl">No. 15879</i></span>`
+    atl: CA ? `<span class="k">Station map</span><span class="v"><i class="atl">AADC ${CA.m.label === "Station map" ? "map" : CA.m.label}</i> <i class="atl">No. ${CA.m.catalogue}</i></span>`
       : T ? `<span class="k">Map books</span><span class="v">${[T.sa && T.sa.label, T.mb && T.mb.label].filter(Boolean).map((x) => `<i class="atl">${x}</i>`).join(" ")}</span>`
       : `<span class="k">Directory</span><span class="v"><i class="atl">Map ${a.page}</i> <i class="atl">${a.letter}${a.number}</i></span>`,
     six: `<span class="k">6-figure</span><span class="v">${shortSpans(d.six)}</span>`,
@@ -1511,6 +1600,7 @@ function drawPlane(ctx, cam, L, w, h, dpr) {
   if (CA) {
     if (L("meridian") > 0.01) { ctx.globalAlpha = al("meridian"); drawMeridians(ctx, v); }
     if (L("frame") > 0.01) { ctx.globalAlpha = al("frame"); drawFrame(ctx, v); }
+    if (L("gnss") > 0.01) { ctx.globalAlpha = al("gnss"); drawReceiver(ctx, v); }
   }
   if (U) drawUK(ctx, v, L, base);
   if (NZ) drawNZ(ctx, v, L, base);
@@ -1781,7 +1871,11 @@ function drawEdges(ctx, v) {
   for (const lon of [lon0 - 3, lon0 + 3]) {
     ctx.strokeStyle = C.edge; ctx.lineWidth = 2;
     const pts = [];
-    for (let k = 0; k <= 300; k++) pts.push([lon, -80 + (164 * k) / 300]);
+    if (v.cam.span < 50e3) {
+      // close in, only the view's few kilometres of the edge
+      const la = inv(v.cam.E, v.N0)[1] - 0.05, lb = inv(v.cam.E, v.N1)[1] + 0.05;
+      for (let k = 0; k <= 20; k++) pts.push([lon, Math.max(-80, Math.min(84, la + ((lb - la) * k) / 20))]);
+    } else for (let k = 0; k <= 300; k++) pts.push([lon, -80 + (164 * k) / 300]);
     strokeLL(ctx, v, pts);
     // label where the edge crosses the pin's latitude, or the view's middle
     const lat = Math.max(-79, Math.min(83, inv(v.cam.E, v.cam.N)[1]));
@@ -2306,7 +2400,7 @@ function updateScalebar(f) {
   $("credit").innerHTML = (srcs.length ? srcs.map((k) => TILESRC[k].credit).join("; ") : "Coastlines: Natural Earth") +
     (books && !srcs.some((k) => k !== "tiles") ? `; book pages: the LIST &copy; State of Tasmania` : books ? " (and book pages)" : "") +
     (streets ? `; streets: <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL)` : "") +
-    (aadc ? `; Casey map: <a href="${CM.source}">Australian Antarctic Data Centre</a> &copy; Commonwealth of Australia 2023, CC BY 4.0` : "");
+    (aadc ? `; ${CA.name} map: <a href="${CA.m.source}">Australian Antarctic Data Centre</a> &copy; Commonwealth of Australia ${CA.m.date.slice(0, 4)}, CC BY 4.0` : "");
 }
 
 // ---------------------------------------------------------------- input
@@ -2425,7 +2519,8 @@ shareLinks("playproj: Grid references", { height: 600 });
 NZD = await fetch(new URL("../data/nz-topo50.json", import.meta.url)).then((r) => (r.ok ? r.json() : null)).then((j) => (j ? { ...j, has: new Set(j.sheets) } : null)).catch(() => null);
 MR = await fetch(new URL("../data/tas-mapref.json", import.meta.url)).then((r) => (r.ok ? r.json() : null)).then((j) => (j ? R.read(j) : null)).catch(() => null);
 TS = await fetch(new URL("../data/carnarvon-streets.json", import.meta.url)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-CM = await fetch(new URL("../data/casey-map5.json", import.meta.url)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+AM = (await Promise.all(["casey", "davis", "mawson"].map((k) => fetch(new URL(`../data/aadc-${k}.json`, import.meta.url))
+  .then((r) => (r.ok ? r.json() : null)).catch(() => null)))).filter(Boolean);
 setPlace();
 syncPlaceSel();
 // start at the step in the hash

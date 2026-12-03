@@ -1,0 +1,37 @@
+{
+ "station": "mawson",
+ "title": "Mawson Buildings and Structures",
+ "label": "Station map",
+ "catalogue": 14456,
+ "date": "2016-07",
+ "source": "https://data.aad.gov.au/database/mapcat/mawson/mawson_building_structures_14456.pdf",
+ "licence": "CC BY 4.0, (c) Commonwealth of Australia 2016 (Australian Antarctic Division)",
+ "crs": "EPSG:32741",
+ "image": "aadc-mawson.webp",
+ "width": 1835,
+ "height": 2441,
+ "transform": [
+  494373.12931180466,
+  0.30495021717389187,
+  8.481105921137018e-06,
+  2501848.799964243,
+  1.1028671440107485e-05,
+  -0.30466371284940275
+ ],
+ "hide": [],
+ "tick": 20,
+ "pin": [
+  "the Red Shed",
+  494653.4,
+  2501361.9
+ ],
+ "gnss": {
+  "code": "MAW1",
+  "xyz": [
+   1111287.2298,
+   2168911.1888,
+   -5874493.6251
+  ],
+  "log": "https://files.igs.org/pub/station/log/maw100ata_20260730.log"
+ }
+}
