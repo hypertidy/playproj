@@ -60,12 +60,19 @@
           part of the story explains them. In Carnarvon, Western Australia, the second part makes the made-up directory's
           street index from OpenStreetMap's streets (<code>data/carnarvon-streets.json</code>): each street's pages and
           squares, sampled every 20 m along it. South of the equator, when an Antarctic station is in the pin's zone (Casey,
-          from Carnarvon), a step follows the zone down to it.</p>
+          from Carnarvon), a step follows the zone down to it. At Casey the story runs the other way: it starts on the
+          Australian Antarctic Data Centre's map of the station, which is drawn on UTM zone 49S and so lands on the page's
+          grid unbent (<code>data/casey-map5.webp</code>), looks north up the zone to Carnarvon, and its second part
+          checks the map's meridian ticks against the projection and links to the other stations' zones.</p>
         <p>Hash keys: <code>s</code> (step, from 0), <code>at</code> (lon,lat of the pin).</p>
         <ul class="credits">
           <li>Map tiles and street data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.
             Carnarvon's streets are an OpenStreetMap extract under the ODbL (<code>data/carnarvon-streets.json</code>, made by
             <code>test/make-carnarvon-streets.py</code> from an Overpass API query).</li>
+          <li>Casey station map: <a href="https://data.aad.gov.au/aadc/mapcat/">Australian Antarctic Data Centre</a>,
+            Map 5, Casey Buildings and Structures, Map Catalogue No. 15879 (2023), &copy; Commonwealth of Australia,
+            <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; cropped to its frame, legend and wharf inset
+            left undrawn (<code>data/casey-map5.webp</code> and <code>.json</code>, made by <code>test/make-casey-map.py</code>).</li>
           <li>Coastlines from <a href="https://www.naturalearthdata.com/">Natural Earth</a> (public domain).</li>
           <li>NZTopo50 sheet list and names: <a href="https://www.linz.govt.nz/">Toitu Te Whenua Land Information New Zealand</a>
             (Crown copyright), from <code>linz/basemaps</code> (MIT) and <code>linz/nzmapconv</code> (BSD-3), in

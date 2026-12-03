@@ -498,6 +498,22 @@ South of the equator, when an Antarctic station is in the pin's zone, a step
 follows the zone down to it after the equator: from Carnarvon, Casey is in
 the same zone 49, at 49D, E 478 765, N 2 648 543, where the zone is 269 km wide.
 
+Casey station has a story of its own that runs the other way, from local
+detail out. It starts at the Red Shed on the Australian Antarctic Data
+Centre's Map 5, Casey Buildings and Structures (Map Catalogue No. 15879,
+2023, (c) Commonwealth of Australia, CC BY 4.0). The map is a Geospatial
+PDF on WGS 84 / UTM zone 49S, the grid the page draws Casey on, so it needs
+no warping: `test/make-casey-map.py` renders it at 250 dpi, crops it to its
+frame (E 478 440 to 479 213, N 2 648 313 to 2 648 786) and writes
+`data/casey-map5.webp` with its geotransform in `data/casey-map5.json`. The
+page draws it with that affine transform and leaves out the legend and the
+Casey Wharf inset (another place, at another scale). The same-zone step
+then looks north, 4 596 km of grid up zone 49 to Carnarvon, and a second
+part covers the map: its frame in eastings and northings, its 15" meridian
+ticks (the page's own meridians land on them to within 0.2 m, checked in
+`test/check-gridref.mjs`), a convergence of 0.43 degrees west, and the
+other stations' zones (Davis 43D, Mawson 41D) with links to start there.
+
 ## AAT grid
 
 `aatgrid.html` is a mini version of [aatgrid](https://github.com/mdsumner/aatgrid),
@@ -1691,7 +1707,7 @@ chile.html, js/chile.js                Which grid for Chile? UTM 19S/18S, one TM
 insets.html, js/insets.js              Insets: why Alaska is in a box; true place, GS50, moved land, ten other countries, your own layout
 australia.html, js/australia.js        Australia, faceted: overview plus panels in their own CRS for every territory and the AAT
 sentinel.html, js/sentinel.js          MGRS and Sentinel-2 page
-gridref.html, js/gridref.js            Grid references: a scrolling explainer from a street directory page out to UTM and UPS
+gridref.html, js/gridref.js            Grid references: a scrolling explainer from a street directory page (or Casey's station map) out to UTM and UPS
 aatgrid.html, js/aatgrid.js            AAT grid: a mini aatgrid, one tile lattice in every UTM south zone
 bins.html, js/bins.js                  L3 bins page
 tissot.html, js/tissot-page.js         Distortion page (Tissot's indicatrix and factor fields)
@@ -1796,6 +1812,7 @@ data/countries-110m.json   Natural Earth 110m country parts as flat [lon, lat] r
 data/frame/                scenes for the Frame page: a USGS 3DEP lidar window (juneau/) and the scenespec polar mesh
 data/s2-tiles.json         which MGRS squares are Sentinel-2 tiles (ESA tiling grid)
 data/carnarvon-streets.json  Carnarvon's named streets from OpenStreetMap (ODbL), for the Grid references street index
+data/casey-map5.webp, .json  the AADC's Map 5 of Casey station (CC BY 4.0), cropped on UTM 49S, for Grid references
 test/fixtures/             reference points projected by PROJ
 data/                      Natural Earth coastlines as [lon, lat, ...] polylines
 test/check-pure.mjs        the core modules load in Node with no DOM, canvas or three.js

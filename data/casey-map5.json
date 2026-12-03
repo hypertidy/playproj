@@ -1,0 +1,37 @@
+{
+ "title": "Map 5, Casey Buildings and Structures",
+ "catalogue": 15879,
+ "date": "2023-08",
+ "source": "https://data.aad.gov.au/database/mapcat/casey/Map_5_casey_buildings_and_structures_IEE_a4_400dpi_15879.pdf",
+ "licence": "CC BY 4.0, (c) Commonwealth of Australia 2023 (Australian Antarctic Division)",
+ "crs": "EPSG:32749",
+ "image": "casey-map5.webp",
+ "width": 2716,
+ "height": 1660,
+ "transform": [
+  478440.26283591846,
+  0.2844911340998585,
+  -1.6925284579964907e-05,
+  2648785.9985654145,
+  9.189672885871022e-05,
+  -0.2846996883831187
+ ],
+ "hide": [
+  [
+   1323,
+   1052,
+   2716,
+   1660
+  ],
+  [
+   2210,
+   0,
+   2716,
+   536
+  ]
+ ],
+ "redShed": [
+  478753.8,
+  2648511.4
+ ]
+}
