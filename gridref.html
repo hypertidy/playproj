@@ -57,10 +57,15 @@
           lettered A to H and numbered 1 to 10. Real directories each have their own scheme. In Tasmania the page uses
           the real books instead: the street atlas and map book pages theLIST publishes, looked up after taking the pin from
           GDA2020 to GDA94 (<code>src/core/mapref.js</code>, checked in <code>test/check-mapref.mjs</code>), and a second
-          part of the story explains them.</p>
+          part of the story explains them. In Carnarvon, Western Australia, the second part makes the made-up directory's
+          street index from OpenStreetMap's streets (<code>data/carnarvon-streets.json</code>): each street's pages and
+          squares, sampled every 20 m along it. South of the equator, when an Antarctic station is in the pin's zone (Casey,
+          from Carnarvon), a step follows the zone down to it.</p>
         <p>Hash keys: <code>s</code> (step, from 0), <code>at</code> (lon,lat of the pin).</p>
         <ul class="credits">
-          <li>Map tiles and street data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</li>
+          <li>Map tiles and street data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.
+            Carnarvon's streets are an OpenStreetMap extract under the ODbL (<code>data/carnarvon-streets.json</code>, made by
+            <code>test/make-carnarvon-streets.py</code> from an Overpass API query).</li>
           <li>Coastlines from <a href="https://www.naturalearthdata.com/">Natural Earth</a> (public domain).</li>
           <li>NZTopo50 sheet list and names: <a href="https://www.linz.govt.nz/">Toitu Te Whenua Land Information New Zealand</a>
             (Crown copyright), from <code>linz/basemaps</code> (MIT) and <code>linz/nzmapconv</code> (BSD-3), in

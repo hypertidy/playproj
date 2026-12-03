@@ -61,5 +61,31 @@ const off = G.trueScaleOffset(-42.9);
 check(off > 179000 && off < 182000, `true scale at ${off} m from the central meridian`);
 check(Math.abs(G.zoneWidth(0) - 667956) < 100, `zone width at the equator ${G.zoneWidth(0)}`);
 
+// a street index: a line over the edge between pages 267 and 268 (zone 49, Carnarvon)
+const [line] = G.streetIndex([{ name: "Edge Street", xy: [767900, 7245200, 768200, 7245200] }]);
+check(line.pages.join() === "267,268" && G.formatSquares(line.squares) === "267 H10; 268 A10", `edge street ${G.formatSquares(line.squares)}`);
+check(Math.abs(line.length - 300) < 1e-6 && line.ref.page === 268 && Math.abs(line.ref.length - 200) < 1e-6, `edge street ref ${line.ref.page} ${line.ref.length}`);
+const near = G.nearestStreet([{ name: "A", xy: [0, 0, 100, 0] }, { name: "B", xy: [0, 50, 100, 50] }], 50, 30);
+check(near.name === "B" && Math.abs(near.distance - 20) < 1e-9, `nearest street ${JSON.stringify(near)}`);
+const corner = G.nearestPageCorner(768441, 7245298);
+check(corner.e === 768000 && corner.n === 7245000 && corner.pages.join() === "267,268,292,293", `page corner ${JSON.stringify(corner)}`);
+
+// Carnarvon's streets (data/carnarvon-streets.json, OpenStreetMap): the pin is on Robinson Street,
+// Map 268 A10, and Casey is down the same zone, in 49D
+const town = JSON.parse(fs.readFileSync(new URL("../data/carnarvon-streets.json", import.meta.url)));
+const streets = town.street.map(([name, , ll]) => {
+  const xy = [];
+  for (let k = 0; k < ll.length; k += 2) { const u = M.toUTM(ll[k], ll[k + 1], 49, true); xy.push(u.e, u.n); }
+  return { name, xy };
+});
+const cv = G.describe(113.6571, -24.8838), idx = G.streetIndex(streets);
+check(cv.zone === 49 && cv.south && cv.atlas.page === 268 && cv.atlas.letter + cv.atlas.number === "A10", `Carnarvon ${cv.gzd} ${cv.atlas.page} ${cv.atlas.letter}${cv.atlas.number}`);
+check(G.nearestStreet(streets, cv.e, cv.n).name === "Robinson Street", "Carnarvon's pin off Robinson Street");
+const rob = idx.find((r) => r.name === "Robinson Street");
+check(idx.length > 150 && rob && rob.pages.join() === "268,269" && rob.squares.every((q) => q.length >= 0), `Carnarvon index ${idx.length}, Robinson ${rob && rob.pages}`);
+check(idx.every((r) => r.squares.some((q) => q === r.ref)), "an index ref not among its squares");
+const casey = G.describe(110.5269, -66.2823);
+check(casey.zone === 49 && casey.gzd === "49D" && casey.square === "DG" && Math.abs(G.zoneWidth(-66.2823) - 269e3) < 1e3, `Casey ${casey.mgrs}`);
+
 if (fails) { console.log(`${fails} failures`); process.exit(1); }
 console.log("gridref ok");
