@@ -10,7 +10,8 @@
 // The street directory is made up for the explainer: pages 4 km wide and
 // 5 km tall cut from the kilometre grid inside each 100 km square, numbered
 // across and then down from 1 in the square's north-west corner, with
-// 500 m squares lettered A-H across and numbered 1-10 down.
+// 500 m squares lettered A-H across and numbered 1-10 down. A street index
+// (streetIndex) lists the pages and squares each street's line crosses.
 
 import * as M from "./mgrs.js";
 
@@ -104,6 +105,82 @@ export function shortRef(e, n, figures) {
   const d = figures / 2;
   const part = (v) => String(Math.floor(v % 1e5)).padStart(5, "0").slice(0, d);
   return [part(e), part(n)];
+}
+
+// ---------------------------------------------------------------- a street index
+//
+// The back of a street directory: every street with the pages and squares it
+// crosses. Streets are { name, xy: [E, N, E, N, ...] } on the zone's grid,
+// several lines to a name allowed. Each line is sampled every `step` metres
+// and at its vertices, so a square it clips by less than a step can be
+// missed. A street's `squares` (by page, letter, number) carry the metres of
+// it in each; its `ref` is the square holding the most of it, standing in for
+// where an index prints the name.
+
+const bySquare = (a, b) => a.page - b.page || a.letter.localeCompare(b.letter) || a.number - b.number;
+
+export function streetIndex(streets, step = 20) {
+  const by = new Map();
+  for (const s of streets) {
+    let r = by.get(s.name);
+    if (!r) by.set(s.name, (r = { name: s.name, length: 0, squares: new Map() }));
+    const add = (e, n, w) => {
+      const a = atlas(e, n), key = `${a.page} ${a.letter}${a.number}`;
+      let q = r.squares.get(key);
+      if (!q) r.squares.set(key, (q = { page: a.page, letter: a.letter, number: a.number, west: a.squareWest, north: a.squareNorth, pageWest: a.west, pageNorth: a.north, length: 0 }));
+      q.length += w; r.length += w;
+    };
+    const xy = s.xy;
+    if (xy.length === 2) add(xy[0], xy[1], 0);
+    for (let k = 0; k + 3 < xy.length; k += 2) {
+      const e0 = xy[k], n0 = xy[k + 1], e1 = xy[k + 2], n1 = xy[k + 3];
+      const len = Math.hypot(e1 - e0, n1 - n0), m = Math.max(1, Math.ceil(len / step));
+      add(e0, n0, 0);
+      for (let i = 0; i < m; i++) { const t = (i + 0.5) / m; add(e0 + (e1 - e0) * t, n0 + (n1 - n0) * t, len / m); }
+      add(e1, n1, 0);
+    }
+  }
+  return [...by.values()].map((r) => {
+    const squares = [...r.squares.values()].sort(bySquare);
+    const ref = squares.reduce((b, q) => (q.length > b.length ? q : b), squares[0]);
+    return { name: r.name, length: r.length, squares, pages: [...new Set(squares.map((q) => q.page))], ref };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// Squares written the way an index does, by page: "268 A10 B8 B9; 269 A6".
+export function formatSquares(squares) {
+  const pages = new Map();
+  for (const q of [...squares].sort(bySquare)) {
+    if (!pages.has(q.page)) pages.set(q.page, []);
+    pages.get(q.page).push(`${q.letter}${q.number}`);
+  }
+  return [...pages].map(([p, s]) => `${p} ${s.join(" ")}`).join("; ");
+}
+
+// The street nearest a point, and its distance in metres of grid.
+export function nearestStreet(streets, e, n) {
+  let best = null;
+  for (const s of streets) {
+    const xy = s.xy;
+    for (let k = 0; k + 1 < xy.length; k += 2) {
+      const e0 = xy[k], n0 = xy[k + 1], e1 = k + 3 < xy.length ? xy[k + 2] : e0, n1 = k + 3 < xy.length ? xy[k + 3] : n0;
+      const dx = e1 - e0, dy = n1 - n0, l2 = dx * dx + dy * dy;
+      const t = l2 ? Math.max(0, Math.min(1, ((e - e0) * dx + (n - n0) * dy) / l2)) : 0;
+      const d = Math.hypot(e0 + t * dx - e, n0 + t * dy - n);
+      if (!best || d < best.distance) best = { name: s.name, distance: d };
+    }
+  }
+  return best;
+}
+
+// The corner of the directory's page lattice nearest a point, and the four
+// pages that meet there (north-west, north-east, south-west, south-east).
+// Pages are 4 km by 5 km cut from each 100 km square, so their edges are on
+// the lattice E = 4000 i, N = 5000 j everywhere.
+export function nearestPageCorner(e, n) {
+  const E = Math.round(e / ATLAS.pageW) * ATLAS.pageW, N = Math.round(n / ATLAS.pageH) * ATLAS.pageH;
+  const pages = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([i, j]) => atlas(E + i, N + j).page);
+  return { e: E, n: N, distance: Math.hypot(e - E, n - N), pages };
 }
 
 // Everything the explainer says about a point.

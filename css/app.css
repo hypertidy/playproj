@@ -469,3 +469,9 @@ body.gridref.embed .refbar { font-size: 11px; top: 36px; }
 }
 body.gridref .part-head { padding: 28px 0 10px; border-top: 3px solid #3b44c4; }
 body.gridref .part-head h2 { font-size: 19px; margin: 0; }
+body.gridref .street-index { max-height: 34vh; overflow-y: auto; columns: 2; column-gap: 12px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #0a0f1b; font-size: 12px; }
+body.gridref .street-index button { display: flex; width: 100%; justify-content: space-between; gap: 6px; padding: 1px 3px; border: 0; border-radius: 3px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; break-inside: avoid; }
+body.gridref .street-index button b { color: #aab4ff; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+body.gridref .street-index button:hover { background: #1a2338; }
+body.gridref .street-index button.on { background: rgba(255,211,77,0.18); color: #ffe9a8; }
+body.gridref .street-pick { min-height: 2.6em; font-size: 13px; }

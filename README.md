@@ -481,6 +481,23 @@ copyright Toitu Te Whenua Land Information New Zealand.
 (`test/make-nzgrid-fixture.py`) and the lattice against every sheet corner in
 LINZ's list (`test/fixtures/topo50-linz.json`).
 
+In Carnarvon, Western Australia, no street atlas is published openly (the
+state's street directories are commercial), so the story starts on the
+made-up directory, and its second part makes that directory's street index
+from OpenStreetMap: each of the town's 163 named streets with the pages and
+squares its line crosses (sampled every 20 m), and the square holding most
+of it as the one an index would print (Robinson Street, 268 B9). Pages cut
+from the grid fall wherever the grid does, and pages 267, 268, 292 and 293
+meet 532 m from the town centre; a real directory places its pages by hand
+to avoid that. `data/carnarvon-streets.json` holds the named streets
+(OpenStreetMap contributors, ODbL; made by `test/make-carnarvon-streets.py`
+from an Overpass API query), and `streetIndex`, `nearestStreet` and
+`nearestPageCorner` in `src/core/gridref.js` do the rest.
+
+South of the equator, when an Antarctic station is in the pin's zone, a step
+follows the zone down to it after the equator: from Carnarvon, Casey is in
+the same zone 49, at 49D, E 478 765, N 2 648 543, where the zone is 269 km wide.
+
 ## AAT grid
 
 `aatgrid.html` is a mini version of [aatgrid](https://github.com/mdsumner/aatgrid),
@@ -1763,7 +1780,7 @@ src/core/ortho.js                 synthetic DEMs, frame and pushbroom sensor mod
 src/core/mapref.js                Tasmanian street atlas and map book: pages, squares, frames, a point's place on its pages
 src/core/osgb.js                  British National Grid: OSGB36 transverse Mercator, letter squares, grid references, Helmert from WGS84, made-up London atlas
 src/core/nzgrid.js                NZTM2000 and the NZTopo50 sheet lattice: sheet codes, frames, grid references
-src/core/gridref.js               grid references: point scale, convergence, true-scale offsets, false origins, short refs, directory pages
+src/core/gridref.js               grid references: point scale, convergence, true-scale offsets, false origins, short refs, directory pages, a street index
 src/core/vicgrid.js               VicGrid, MGA, NSW/SA Lambert, Australian Albers; AGD66/GDA94/GDA2020 shifts
 src/core/chile.js                 grids for mainland Chile (UTM, TM, Faja 1, Albers, LAEA, LCC, eqc), factors, land sample and summary
 src/core/inset.js                 composite maps: GS50 and alsk, d3 geoAlbersUsa pieces, affine placement, ground area, frame statistics, scenes
@@ -1778,6 +1795,7 @@ src/core/meshframe.js             a mesh's two homes, the map and the ellipsoid 
 data/countries-110m.json   Natural Earth 110m country parts as flat [lon, lat] rings
 data/frame/                scenes for the Frame page: a USGS 3DEP lidar window (juneau/) and the scenespec polar mesh
 data/s2-tiles.json         which MGRS squares are Sentinel-2 tiles (ESA tiling grid)
+data/carnarvon-streets.json  Carnarvon's named streets from OpenStreetMap (ODbL), for the Grid references street index
 test/fixtures/             reference points projected by PROJ
 data/                      Natural Earth coastlines as [lon, lat, ...] polylines
 test/check-pure.mjs        the core modules load in Node with no DOM, canvas or three.js

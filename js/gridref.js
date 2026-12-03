@@ -7,7 +7,9 @@
 // northing, where the zone's 0,0 is, why eastings have six digits and
 // northings seven, the 0.9996 scale, the sixty zones and their bands, and
 // UPS at the poles. The map is drawn in the pin's own UTM zone (eastings
-// and northings are the canvas) until the globe takes over.
+// and northings are the canvas) until the globe takes over. South of the
+// equator, an Antarctic station in the pin's zone gets a step of its own
+// on the way down (Casey, from Carnarvon).
 //
 // The panel's scroll position is a continuous step number: the camera and
 // every layer's opacity are interpolated between the steps either side of
@@ -17,6 +19,8 @@
 // Tasmanian street atlas and map book (src/core/mapref.js), or Britain's
 // National Grid with a made-up London atlas (src/core/osgb.js), or New
 // Zealand's NZTM and its Topo50 sheets (src/core/nzgrid.js, LINZ's sheet list).
+// In Carnarvon, Western Australia, where no street atlas is published openly,
+// it makes the made-up directory's street index from OpenStreetMap's streets.
 
 import * as M from "../src/core/mgrs.js";
 import * as G from "../src/core/gridref.js";
@@ -26,6 +30,7 @@ import * as R from "../src/core/mapref.js";
 import { shift } from "../src/core/vicgrid.js";
 import * as O from "../src/core/osgb.js";
 import * as Z from "../src/core/nzgrid.js";
+import { STATIONS } from "../src/core/station.js";
 import { loadCoastline } from "./data.js";
 
 const $ = (id) => document.getElementById(id);
@@ -45,6 +50,7 @@ const SPACING_COLOUR = { 1e6: "#ff6b6b", 1e5: C.hk, 1e4: C.km, 1e3: C.km, 100: C
 const PLACES = [
   ["Fern Tree, Tasmania", 147.2625, -42.9216],
   ["Hobart GPO, Tasmania", 147.3272, -42.8821],
+  ["Carnarvon, Western Australia", 113.6571, -24.8838],
   ["Mawson station, Antarctica", 62.8738, -67.6027],
   ["Quito, Ecuador", -78.4678, -0.1807],
   ["Greenwich, England", -0.0015, 51.4779],
@@ -77,6 +83,11 @@ let MR = null, T = null;
 let U = null;
 // the pin on NZTM2000 and its Topo50 sheet (the LINZ sheet list: NZD)
 let NZ = null, NZD = null;
+// a town's streets (data/carnarvon-streets.json, from OpenStreetMap), the
+// pin's place among them, and the street picked in the index
+let TS = null, SX = null, pick = null;
+// the Antarctic station down the pin's zone, if there is one
+let STN = null;
 let fwd = null, inv = null;
 
 function setPlace() {
@@ -104,6 +115,27 @@ function setPlace() {
   if (!T && !U && NZD && Z.inNZ(P.lon, P.lat)) {
     const nz = Z.describe(P.lon, P.lat), sh = nz.sheet && NZD.has.has(nz.sheet.code) ? nz.sheet : null;
     NZ = { nz, sheet: sh, name: sh ? NZD.names[sh.code] || "" : "" };
+  }
+  SX = null;
+  const bb = TS && TS.bbox;
+  if (!T && !U && !NZ && bb && P.lon > bb[0] && P.lon < bb[2] && P.lat > bb[1] && P.lat < bb[3]) {
+    const streets = TS.street.map(([name, hw, ll]) => {
+      const xy = new Float64Array(ll.length);
+      for (let k = 0; k < ll.length; k += 2) { const [E, N] = fwd(ll[k], ll[k + 1]); xy[k] = E; xy[k + 1] = N; }
+      return { name, hw, xy };
+    });
+    const index = G.streetIndex(streets), byName = new Map(index.map((r) => [r.name, r]));
+    const near = G.nearestStreet(streets, D.e, D.n);
+    const corner = G.nearestPageCorner(D.e, D.n), crossing = streets.filter((s) => byName.get(s.name).pages.length > 1);
+    const atCorner = G.nearestStreet(crossing, corner.e, corner.n);
+    SX = { town: TS.town.split(",")[0], streets, index, byName, near: near && near.distance < 150 ? byName.get(near.name) : null, corner, atCorner: atCorner && byName.get(atCorner.name) };
+  }
+  pick = SX && SX.near ? SX.near.name : SX ? SX.index[0].name : null;
+  STN = null;
+  if (south) for (const s of Object.values(STATIONS)) {
+    if (!(s.lat > -80) || M.zoneOf(s.lon, s.lat) !== zone) continue;
+    const d = G.describe(s.lon, s.lat);
+    if (Math.hypot(d.e - D.e, d.n - D.n) > 50e3) { STN = { ...s, d }; break; }
   }
   STEPS = buildSteps();
   renderSteps();
@@ -156,6 +188,12 @@ function buildSteps() {
   const band = M.bandRange(d.band);
   const bi = M.BANDS.indexOf(d.band), bandBelow = M.BANDS[bi - 1] || "", bandAbove = M.BANDS[bi + 1] || "";
   const conv = d.conv;
+  // the nearer band edge, when the place is close to it
+  const toN = band[1] - P.lat, toS = P.lat - band[0], edgeKm = Math.min(toN, toS) * 111.2;
+  const edgeBand = toN < toS ? bandAbove : bandBelow;
+  const bandNote = aus && zone === 55 && P.lat < -39
+    ? ` Tasmania is almost all in 55G; Flinders Island reaches up into 55H, and King Island sits on the 144${DEG}E edge, mostly in 54H.`
+    : edgeBand && edgeKm < 200 ? ` ${nm} is about ${grp(edgeKm)} km from ${fmtLat(toN < toS ? band[1] : band[0], 0)}, where ${zone}${edgeBand} begins.` : "";
 
   const S = [];
   const realCam = T ? bookCam(T.sa ? T.sa.page : T.mb.page) : null;
@@ -173,14 +211,15 @@ function buildSteps() {
   });
   else S.push({
     title: `Map ${a.page}, square ${a.letter}${a.number}`,
-    body: `<p>Here is ${P.full}, the way a street directory shows it: <b>Map ${a.page}, square ${a.letter}${a.number}</b>.
-      The page is one sheet of a book, and the letter and number find the square on that sheet, the way a row and
+    body: `<p>Here is ${P.full}, the way a street directory shows it: <b>Map ${a.page}, square ${a.letter}${a.number}</b>${SX && SX.near ? `,
+      on ${SX.near.name}` : ""}. The page is one sheet of a book, and the letter and number find the square on that sheet, the way a row and
       seat number find a seat.</p>
       <p>That only means something with the book in your hand. The numbers in the margin of a topographic map, or on
       a phone's GPS, mean the same thing anywhere on Earth. What are they?</p>
       <p class="hint">This directory is made up for the page: its sheets are 4 by 5 km cut from the kilometre grid,
-      with 500 m squares. Real directories each have their own.</p>`,
-    cam: { E: pageC[0] - 700, N: pageC[1] + 300, span: 6400 }, L: { tiles: 1, atlas: 1, pages: 1 }, rows: ["atl"], hi: ["atl"], click: true
+      with 500 m squares. Real directories each have their own.${SX ? ` ${SX.town}'s streets are real, from OpenStreetMap,
+      and part 2 makes this directory's street index from them.` : ""}</p>`,
+    cam: { E: pageC[0] - 700, N: pageC[1] + 300, span: 6400 }, L: { tiles: 1, atlas: 1, pages: 1, near: SX ? 1 : 0 }, rows: ["atl"], hi: ["atl"], click: true
   });
   S.push({
     title: "The kilometre grid",
@@ -260,6 +299,26 @@ function buildSteps() {
         negative either.</p>`,
     cam: { E: 5e5, N: midN, span: tall }, L: { coast: 1, grid: 1, grat: 0.5, cm: 1, edges: 1, equator: 1, offsetE: 1, offsetN: 1 }, rows: ["mga", "zone"], hi: ["d-n"]
   });
+  if (STN) {
+    const s = STN.d, fromEqS = 1e7 - Math.floor(s.n), top = 1e7 + 350e3, bottom = s.n - 1000e3;
+    const convEdge = G.scaleAndConvergence(lon0 + 3, STN.lat, zone).conv;
+    S.push({
+      title: `${STN.name}, in the same zone`,
+      body: `<p>Keep counting down. Zone ${zone} carries on south across the ocean to Antarctica, and ${STN.name} station
+        is in it too: <b>E ${grp(s.e)}, N ${grp(s.n)}</b>, in grid zone <b>${s.gzd}</b>. Its northing is
+        10 000 000 - <b class="c-km">${grp(fromEqS)}</b>: ${STN.name} is ${grp(fromEqS / 1000)} km of grid south of the
+        equator, and ${grp((d.n - s.n) / 1000)} km of grid south of ${nm}.</p>
+        <p>It is the same grid the whole way: the same central meridian, the same E 500 000 and N 10 000 000, the grid lines
+        still straight and square. The Earth under it is what changes. Zone ${zone}'s six degrees are
+        <b>${grp(G.zoneWidth(STN.lat) / 1000)} km</b> wide at ${STN.name} (${grp(2 * edgeEq / 1000)} km at the equator), and its
+        edge meridians lean ${Math.abs(convEdge).toFixed(1)}${DEG} off the grid lines there, closing in on the pole.
+        ${STN.name} is ${grp(Math.abs(s.fromCM) / 1000)} km ${s.fromCM < 0 ? "west" : "east"} of ${lonName(lon0)}, where the
+        scale is ${s.k.toFixed(6)}.</p>
+        <p>Its MGRS reference is <b>${s.mgrs}</b>.</p>`,
+      cam: { E: 5e5, N: (top + bottom) / 2, span: top - bottom },
+      L: { coast: 1, grid: 1, grat: 0.5, cm: 1, edges: 1, equator: 1, station: 1, stationN: 1, stationW: 1 }, rows: ["mga", "stn"], hi: ["d-n"]
+    });
+  }
   S.push({
     title: "Where 0,0 really is",
     body: south
@@ -278,7 +337,7 @@ function buildSteps() {
         <p>South of the equator, the same zone's 0,0 is 10 000 km of grid south of the equator: past the South Pole,
         at ${fmtLat(G.falseOrigin(zone, true)[1])} ${fmtLon(G.falseOrigin(zone, true)[0])} on the East Antarctic ice sheet.</p>`,
     cam: south ? { E: 3e5, N: 4.75e6, span: 11.8e6 } : { E: 3e5, N: Math.max(d.n, 3e6) / 2, span: Math.max(d.n, 3e6) * 1.4 },
-    L: { coast: 1, grid: 1, grat: 0.5, cm: 1, edges: 1, equator: 1, origin: 1, pole: 1, offsetN: 1 }, rows: ["mga"], hi: ["d-e", "d-n"]
+    L: { coast: 1, grid: 1, grat: 0.5, cm: 1, edges: 1, equator: 1, origin: 1, pole: 1, offsetN: 1, station: 1 }, rows: ["mga"], hi: ["d-e", "d-n"]
   });
   S.push({
     title: "Six digits and seven",
@@ -290,7 +349,7 @@ function buildSteps() {
       the North Pole to the equator, so the false northing is, nearly, one quadrant of the Earth. The survey that
       fixed the metre came out a little short: the quadrant is 10 001 966 m on today's ellipsoid.</p>`,
     cam: south ? { E: 5e5, N: 5e6, span: 11.2e6 } : { E: 5e5, N: 4.6e6, span: 10.2e6 },
-    L: { coast: 1, grid: 1, grat: 0.3, cm: 1, edges: 1, equator: 1, origin: 1, pole: 1, million: 1 }, rows: ["mga"], hi: ["d-hk"]
+    L: { coast: 1, grid: 1, grat: 0.3, cm: 1, edges: 1, equator: 1, origin: 1, pole: 1, million: 1, station: 1 }, rows: ["mga"], hi: ["d-hk"]
   });
   S.push({
     title: "0.9996",
@@ -322,7 +381,7 @@ function buildSteps() {
       ${fmtLat(band[1], 0)}${bandBelow ? `, with ${zone}${bandBelow} south of it` : ""}${bandAbove ? ` and ${zone}${bandAbove} north of it` : ""}.
       Its neighbours across the zone edges are ${(zone + 58) % 60 + 1}${d.band} and ${zone % 60 + 1}${d.band}.</p>
       <p>The band adds no digits to the coordinates: it is there so a reference with only the 100 km letters (which repeat
-      every 2000 km of northing) can be placed, and so the hemisphere is never in doubt.${aus ? " Tasmania is almost all in 55G; Flinders Island reaches up into 55H, and King Island sits on the 144" + DEG + "E edge, mostly in 54H." : ""}</p>
+      every 2000 km of northing) can be placed, and so the hemisphere is never in doubt.${bandNote}</p>
       <p class="hint">The only exceptions are far north: 32V widened over south-west Norway, and the X band rearranged around Svalbard.</p>`,
     cam: { globe: [lon0, Math.max(-60, Math.min(60, P.lat * 0.8))], zoom: 2.1 }, L: { zones: 1, bands: 1 }, rows: ["zone"], hi: ["d-gzd"]
   });
@@ -345,10 +404,11 @@ function buildSteps() {
         <li><b>N ${grp(d.n)}</b> = ${south ? `10 000 000 false northing - ${grp(fromEq)} m south of the equator` : `${grp(d.n)} m north of the equator`}.</li>
         <li><b>${d.square}</b>: the 100 km square, standing in for the leading ${G.splitDigits(d.e).hundredKm} and ${G.splitDigits(d.n).hundredKm}.</li>
         <li><b>${d.six.join(" ")}</b> and <b>${d.eight.join(" ")}</b>: the 100 m and 10 m squares inside it.</li>
-        <li><b>${T ? [T.sa && T.sa.label, T.mb && T.mb.label].filter(Boolean).join("</b> and <b>") : `Map ${a.page} ${a.letter}${a.number}`}</b>: a page in a book.</li>
+        <li><b>${T ? [T.sa && T.sa.label, T.mb && T.mb.label].filter(Boolean).join("</b> and <b>") : `Map ${a.page} ${a.letter}${a.number}`}</b>: a page in a
+          book${SX && SX.near ? `, whose index lists ${SX.near.name} at ${SX.near.ref.page} ${SX.near.ref.letter}${SX.near.ref.number}` : ""}.</li>
         <li>All of it on a cylinder ${M.K0} the size of the Earth, true to scale ${grp(off / 1000)} km either side of ${lonName(lon0)}.</li>
       </ul>`,
-    cam: T ? realCam : { E: pageC[0] - 700, N: pageC[1] + 300, span: 6400 }, L: T ? { tiles: 1, real: 1, grid: 0.6 } : { tiles: 1, atlas: 1, pages: 1, grid: 0.6 },
+    cam: T ? realCam : { E: pageC[0] - 700, N: pageC[1] + 300, span: 6400 }, L: T ? { tiles: 1, real: 1, grid: 0.6 } : { tiles: 1, atlas: 1, pages: 1, grid: 0.6, near: SX ? 1 : 0 },
     rows: ["atl", "six", "eight", "mgrs", "mga", "zone"], hi: ["all"]
   });
   for (let i = 1; i <= 4; i++) S[i].click = true;
@@ -357,6 +417,7 @@ function buildSteps() {
   if (T) S.push(...bookSteps());
   if (U) S.push(...ukSteps());
   if (NZ) S.push(...nzSteps());
+  if (SX) S.push(...streetSteps());
   return S;
 }
 
@@ -996,6 +1057,66 @@ function drawNZCM(ctx, v) {
   label(ctx, "k = 1", xs + 6, ys, { color: C.tm, size: 13, bold: true });
 }
 
+// ---------------------------------------------------------------- a street index
+//
+// A town's streets from OpenStreetMap on the made-up directory: the index
+// at the back of the book, and the page corner its centre falls on.
+
+const esc = (x) => String(x).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const refText = (q) => `${q.page} ${q.letter}${q.number}`;
+const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+function streetSteps() {
+  const S = [], nm = P.name, town = SX.town, near = SX.near, c = SX.corner;
+  // each page's share of the town's streets, keyed by its corner (page numbers repeat in each 100 km square)
+  const pageLen = new Map();
+  for (const r of SX.index) for (const q of r.squares) {
+    const k = `${q.pageWest},${q.pageNorth}`, p = pageLen.get(k) || { page: q.page, west: q.pageWest, north: q.pageNorth, length: 0 };
+    p.length += q.length; pageLen.set(k, p);
+  }
+  const total = [...pageLen.values()].reduce((t, p) => t + p.length, 0);
+  const pages = [...pageLen.values()].sort((x, y) => x.page - y.page), main = pages.filter((p) => p.length > 0.08 * total);
+  const box = main.reduce((b, p) => [Math.min(b[0], p.west), Math.min(b[1], p.north - G.ATLAS.pageH), Math.max(b[2], p.west + G.ATLAS.pageW), Math.max(b[3], p.north)], [Infinity, Infinity, -Infinity, -Infinity]);
+  const cross = SX.index.filter((r) => r.pages.length > 1);
+  const list = SX.index.map((r) => `<button type="button" data-street="${esc(r.name)}"><span>${esc(r.name)}</span><b>${refText(r.ref)}</b></button>`).join("");
+
+  S.push({
+    part: { title: "Part 2: the street index", hint: `${town}'s streets, from OpenStreetMap.` },
+    title: `${town}'s street index`,
+    body: `<p>The back of a street directory is its index: every street in the book, with a page and square to turn to. This
+      is one for ${town}, made from its ${SX.index.length} named streets in OpenStreetMap laid on this page's directory. They
+      cross ${pages.length} pages, most of the town on page${main.length > 1 ? "s" : ""} ${andList(main.map((p) => p.page))}.</p>
+      <p>An index prints one square for each street, usually where its name is printed on the page; here it is the square
+      holding the most of the street. A long street crosses many more${near ? `: ${near.name}, the street at the pin, is indexed at
+      <b>${refText(near.ref)}</b> and crosses ${near.squares.length} squares on page${near.pages.length > 1 ? "s" : ""} ${andList(near.pages)}` : ""}.
+      Pick a street, here or on the map, to see its squares.</p>
+      <p class="street-pick" id="street-pick"></p>
+      <div class="street-index">${list}</div>`,
+    cam: { E: (box[0] + box[2]) / 2, N: (box[1] + box[3]) / 2, span: Math.max(box[2] - box[0], box[3] - box[1]) * 1.05 },
+    L: { tiles: 0.6, pageLines: 1, streets: 1, pick: 1 }, rows: ["atl"], hi: ["atl"], pickStreet: true
+  });
+  if (c.distance < 2000) S.push({
+    title: `Four pages meet in ${town}`,
+    body: `<p>This directory's pages are cut from the grid, 4 by 5 km, wherever the grid happens to fall. Pages
+      ${andList(c.pages)} meet at E ${grp(c.e)}, N ${grp(c.n)}, ${grp(c.distance)} m from ${nm}, so the middle of ${town}
+      is split over four pages. ${cross.length} of its ${SX.index.length} streets cross a page edge (orange), and the index
+      sends you to more than one page for them${SX.atCorner ? `: ${SX.atCorner.name}, the nearest to the corner, is ${G.formatSquares(SX.atCorner.squares)}` : ""}.</p>
+      <p>Real directories place their pages by hand to keep a town centre on one page, and let neighbouring pages overlap at
+      their edges. Tasmania's street atlas does both: pick Hobart GPO from Place and scroll to its part 2.</p>`,
+    cam: { E: c.e, N: c.n, span: 3400 }, L: { tiles: 0.8, pageLines: 1, streets: 0.7, cross: 1, corner: 1, atCorner: 1 }, rows: ["atl"], hi: ["atl"]
+  });
+  return S;
+}
+
+function showPick() {
+  const el = $("street-pick");
+  if (!el || !SX) return;
+  const r = SX.byName.get(pick);
+  el.innerHTML = r ? `<b>${esc(r.name)}</b>: indexed at <b>${refText(r.ref)}</b>; ${grp(r.length)} m of street over ${r.squares.length}
+    square${r.squares.length > 1 ? "s" : ""}: ${G.formatSquares(r.squares)}` : "";
+  for (const b of document.querySelectorAll(".street-index button")) b.classList.toggle("on", b.dataset.street === pick);
+}
+
 // ---------------------------------------------------------------- panel and refbar
 
 function renderSteps() {
@@ -1004,6 +1125,7 @@ function renderSteps() {
   const j = $("jump");
   j.innerHTML = STEPS.map((s, i) => `<option value="${i}">${i + 1}. ${s.title}</option>`).join("");
   stepEls = [...document.querySelectorAll("#steps .step")];
+  showPick();
 }
 
 function renderRefbar() {
@@ -1024,6 +1146,7 @@ function renderRefbar() {
     rows.os = `<span class="k">Nat. Grid</span><span class="v"><i class="d-hk">${o.square}</i> ${shortSpans([o.six.e, o.six.n])}</span>`;
     rows.osen = `<span class="k">OSGB36</span><span class="v"><span class="d-e">E ${digitSpans(o.e)}</span> <span class="d-n">N ${digitSpans(o.n)}</span></span>`;
   }
+  if (STN) rows.stn = `<span class="k">${STN.name}</span><span class="v"><i class="d-gzd">${STN.d.gzd}</i> <span class="d-e">E ${digitSpans(STN.d.e)}</span> <span class="d-n">N ${digitSpans(STN.d.n)}</span></span>`;
   if (NZ) {
     const z = NZ.nz;
     rows.nzs = `<span class="k">Topo50</span><span class="v">${NZ.sheet ? `<i class="atl">${NZ.sheet.code}</i> ` : ""}${shortSpans([z.six.e, z.six.n])}</span>`;
@@ -1220,6 +1343,15 @@ function drawPlane(ctx, cam, L, w, h, dpr) {
     if (L("inset") > 0.01) { const st = STEPS.find((q) => q.insetRef); if (st) { ctx.globalAlpha = al("inset"); drawSAPage(ctx, v, st.insetRef, null); } }
     if (L("uv") > 0.01) { ctx.globalAlpha = al("uv"); drawUV(ctx, v); }
   }
+  if (SX) {
+    if (L("pageLines") > 0.01) { ctx.globalAlpha = al("pageLines"); drawPageLines(ctx, v); }
+    if (L("streets") > 0.01) { ctx.globalAlpha = al("streets"); drawStreets(ctx, v, null, "rgba(88,101,242,0.9)", 2.5); }
+    if (L("cross") > 0.01) { ctx.globalAlpha = al("cross"); drawStreets(ctx, v, (s) => SX.byName.get(s.name).pages.length > 1, C.hk, 3.5); }
+    if (L("pick") > 0.01 && pick) { ctx.globalAlpha = al("pick"); drawStreetSquares(ctx, v, SX.byName.get(pick)); }
+    if (L("near") > 0.01 && SX.near) { ctx.globalAlpha = al("near"); drawStreetSquares(ctx, v, SX.near, false); }
+    if (L("atCorner") > 0.01 && SX.atCorner) { ctx.globalAlpha = al("atCorner"); drawStreetSquares(ctx, v, SX.atCorner); }
+    if (L("corner") > 0.01) { ctx.globalAlpha = al("corner"); drawCorner(ctx, v); }
+  }
   if (L("grid") > 0.01) { ctx.globalAlpha = al("grid"); drawGrid(ctx, v); }
   if (U) drawUK(ctx, v, L, base);
   if (NZ) drawNZ(ctx, v, L, base);
@@ -1234,6 +1366,11 @@ function drawPlane(ctx, cam, L, w, h, dpr) {
   if (L("offsetN") > 0.01) { ctx.globalAlpha = al("offsetN"); drawOffsetN(ctx, v); }
   if (L("pole") > 0.01) { ctx.globalAlpha = al("pole"); drawPole(ctx, v); }
   if (L("origin") > 0.01) { ctx.globalAlpha = al("origin"); drawOrigin(ctx, v); }
+  if (STN) {
+    if (L("stationW") > 0.01) { ctx.globalAlpha = al("stationW"); drawStationWidth(ctx, v); }
+    if (L("stationN") > 0.01) { ctx.globalAlpha = al("stationN"); drawStationN(ctx, v); }
+    if (L("station") > 0.01) { ctx.globalAlpha = al("station"); drawStation(ctx, v); }
+  }
   ctx.globalAlpha = base;
   drawPin(ctx, v);
 }
@@ -1619,6 +1756,83 @@ function drawScale(ctx, v) {
   label(ctx, `k = ${M.K0}`, xc + 6, yp + 90, { size: 13, bold: true, color: "#9cc8ff" });
 }
 
+// the town's streets, and one street with the squares it crosses
+function strokeXY(ctx, v, xy) {
+  ctx.beginPath();
+  for (let k = 0; k < xy.length; k += 2) {
+    const x = v.w / 2 + (xy[k] - v.cam.E) * v.s, y = v.h / 2 - (xy[k + 1] - v.cam.N) * v.s;
+    if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+  }
+  ctx.stroke();
+}
+function drawStreets(ctx, v, keep, color, width) {
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  for (const s of SX.streets) if (!keep || keep(s)) strokeXY(ctx, v, s.xy);
+}
+function drawStreetSquares(ctx, v, r, squares = true) {
+  if (!r) return;
+  const sq = 500 * v.s;
+  if (squares) for (const q of r.squares) {
+    const [x, y] = v.px(q.west, q.north), main = q === r.ref;
+    ctx.fillStyle = main ? "rgba(255,211,77,0.32)" : "rgba(255,211,77,0.14)"; ctx.fillRect(x, y, sq, sq);
+    ctx.strokeStyle = C.tm; ctx.lineWidth = main ? 2.5 : 1; ctx.strokeRect(x, y, sq, sq);
+    if (sq > 44) label(ctx, refText(q), x + 4, y + 10, { size: Math.min(13, sq / 5), bold: main, color: "#ffe9a8" });
+  }
+  for (const s of SX.streets) if (s.name === r.name) {
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(5,7,13,0.75)"; ctx.lineWidth = 7; strokeXY(ctx, v, s.xy);
+    ctx.strokeStyle = C.tm; ctx.lineWidth = 3.5; strokeXY(ctx, v, s.xy);
+  }
+  const [x, y] = v.px(r.ref.west + 250, r.ref.north - 250);
+  label(ctx, r.name, x, y, { size: 14, bold: true, align: "center", color: "#ffffff" });
+}
+// the directory's page lattice (4 by 5 km everywhere) and the page numbers
+function drawPageLines(ctx, v) {
+  const W = G.ATLAS.pageW, H = G.ATLAS.pageH, pw = W * v.s, ph = H * v.s;
+  ctx.strokeStyle = "#5865f2"; ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  for (let E = Math.ceil(v.E0 / W) * W; E <= v.E1; E += W) { const [x] = v.px(E, 0); ctx.moveTo(x, 0); ctx.lineTo(x, v.h); }
+  for (let N = Math.ceil(v.N0 / H) * H; N <= v.N1; N += H) { const [, y] = v.px(0, N); ctx.moveTo(0, y); ctx.lineTo(v.w, y); }
+  ctx.stroke();
+  if (pw < 40) return;
+  // each page's number in the top-left corner of the part of it in view
+  const size = Math.max(14, Math.min(24, pw / 9));
+  ctx.font = `600 ${size}px system-ui, sans-serif`;
+  for (let E = Math.floor(v.E0 / W) * W; E < v.E1; E += W) for (let N = Math.ceil(v.N0 / H) * H; N <= v.N1 + H; N += H) {
+    const [x0, y0] = v.px(E, N), [x1, y1] = v.px(E + W, N - H);
+    const text = `Map ${G.atlas(E + 1, N - 1).page}`, tw = ctx.measureText(text).width;
+    const lx = Math.max(x0, 0) + 8, ly = Math.max(y0, 0) + size * 0.8 + 6;
+    if (lx + tw > Math.min(x1, v.w) - 4 || ly + size > Math.min(y1, v.h)) continue;
+    label(ctx, text, lx, ly, { size, bold: true, color: "#b9c1ff" });
+    ctx.font = `600 ${size}px system-ui, sans-serif`;
+  }
+}
+function drawCorner(ctx, v) {
+  const c = SX.corner, [x, y] = v.px(c.e, c.n);
+  ctx.fillStyle = C.hk; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(x, y, 7, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+  label(ctx, `E ${grp(c.e)}, N ${grp(c.n)}`, x - 12, y + 18, { size: 13, bold: true, align: "right", color: "#ffd9b0" });
+}
+
+// the Antarctic station down the zone: where it is, how far it is from the
+// equator, and how wide the zone is there
+function drawStation(ctx, v) {
+  const s = STN.d, [x, y] = v.px(s.e, s.n);
+  if (!inView(v, x, y)) return;
+  ctx.fillStyle = "#7ee8fa"; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(x, y - 8); ctx.lineTo(x + 8, y); ctx.lineTo(x, y + 8); ctx.lineTo(x - 8, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+  label(ctx, `${STN.name} station`, x + 12, y - 9, { size: 14, bold: true });
+  label(ctx, `E ${grp(s.e)}, N ${grp(s.n)}`, x + 12, y + 9, { size: 12, color: "#cfe9ff" });
+}
+function drawStationN(ctx, v) {
+  const s = STN.d, [xs, ys] = v.px(s.e, s.n), [, ye] = v.px(0, 1e7);
+  arrow(ctx, xs - 34, ye, xs - 34, ys, C.km, `${grp(1e7 - Math.floor(s.n))} m`, { both: false });
+}
+function drawStationWidth(ctx, v) {
+  const lat = STN.lat, [xa, ya] = v.px(...fwd(lon0 - 3, lat)), [xb, yb] = v.px(...fwd(lon0 + 3, lat)), y = Math.max(ya, yb) + 46;
+  arrow(ctx, xa, y, xb, y, C.edge, `${grp(G.zoneWidth(lat) / 1000)} km`);
+}
+
 function drawPin(ctx, v) {
   const [x, y] = v.px(D.e, D.n);
   if (!inView(v, x, y)) return;
@@ -1906,8 +2120,10 @@ function updateScalebar(f) {
   bar.querySelector("b").textContent = m >= 1000 ? `${grp(m / 1000)} km of grid` : `${m} m of grid`;
   const st = STEPS[f.i], srcs = st ? Object.keys(TILESRC).filter((k) => (st.L[k] || 0) > 0) : [];
   const books = T && st && ["real", "saPage", "mbPage", "saAll", "mbAll", "inset"].some((k) => st.L[k]);
+  const streets = SX && st && ["streets", "pick", "near", "cross", "atCorner"].some((k) => st.L[k]);
   $("credit").innerHTML = (srcs.length ? srcs.map((k) => TILESRC[k].credit).join("; ") : "Coastlines: Natural Earth") +
-    (books && !srcs.some((k) => k !== "tiles") ? `; book pages: the LIST &copy; State of Tasmania` : books ? " (and book pages)" : "");
+    (books && !srcs.some((k) => k !== "tiles") ? `; book pages: the LIST &copy; State of Tasmania` : books ? " (and book pages)" : "") +
+    (streets ? `; streets: <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL)` : "");
 }
 
 // ---------------------------------------------------------------- input
@@ -1927,6 +2143,10 @@ placeSel.addEventListener("change", () => {
 });
 
 $("prev").addEventListener("click", () => goTo(Math.round(t) - 1));
+$("steps").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-street]");
+  if (b) { pick = b.dataset.street; showPick(); schedule(); }
+});
 $("next").addEventListener("click", () => goTo(Math.round(t) + 1));
 $("jump").addEventListener("change", (e) => goTo(+e.target.value));
 
@@ -1979,8 +2199,15 @@ map.addEventListener("pointerup", (e) => {
   lift(e);
   if (!down || moved || ptrs.size || !view) { if (!ptrs.size) down = null; return; }
   down = null;
-  if (!(STEPS[Math.round(t)] || {}).click) return;
-  const r = map.getBoundingClientRect(), [lon, lat] = inv(...view.en(e.clientX - r.left, e.clientY - r.top));
+  const st = STEPS[Math.round(t)] || {}, r = map.getBoundingClientRect();
+  // in the street index, a click picks the street under it
+  if (st.pickStreet && SX) {
+    const [E, N] = view.en(e.clientX - r.left, e.clientY - r.top), hit = G.nearestStreet(SX.streets, E, N);
+    if (hit && hit.distance * view.s < 16) { pick = hit.name; showPick(); schedule(); }
+    return;
+  }
+  if (!st.click) return;
+  const [lon, lat] = inv(...view.en(e.clientX - r.left, e.clientY - r.top));
   if (!(lat > -80 && lat < 84)) return;
   state.at = `${lon.toFixed(5)},${lat.toFixed(5)}`;
   writeHash(); setPlace(); syncPlaceSel(); schedule();
@@ -2004,6 +2231,7 @@ new ResizeObserver(() => { if (!embed) t = scrollT(); schedule(); }).observe($("
 shareLinks("playproj: Grid references", { height: 600 });
 NZD = await fetch(new URL("../data/nz-topo50.json", import.meta.url)).then((r) => (r.ok ? r.json() : null)).then((j) => (j ? { ...j, has: new Set(j.sheets) } : null)).catch(() => null);
 MR = await fetch(new URL("../data/tas-mapref.json", import.meta.url)).then((r) => (r.ok ? r.json() : null)).then((j) => (j ? R.read(j) : null)).catch(() => null);
+TS = await fetch(new URL("../data/carnarvon-streets.json", import.meta.url)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 setPlace();
 syncPlaceSel();
 // start at the step in the hash
