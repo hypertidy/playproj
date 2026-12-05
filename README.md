@@ -498,21 +498,41 @@ South of the equator, when an Antarctic station is in the pin's zone, a step
 follows the zone down to it after the equator: from Carnarvon, Casey is in
 the same zone 49, at 49D, E 478 765, N 2 648 543, where the zone is 269 km wide.
 
-Casey station has a story of its own that runs the other way, from local
-detail out. It starts at the Red Shed on the Australian Antarctic Data
-Centre's Map 5, Casey Buildings and Structures (Map Catalogue No. 15879,
-2023, (c) Commonwealth of Australia, CC BY 4.0). The map is a Geospatial
-PDF on WGS 84 / UTM zone 49S, the grid the page draws Casey on, so it needs
-no warping: `test/make-casey-map.py` renders it at 250 dpi, crops it to its
-frame (E 478 440 to 479 213, N 2 648 313 to 2 648 786) and writes
-`data/casey-map5.webp` with its geotransform in `data/casey-map5.json`. The
-page draws it with that affine transform and leaves out the legend and the
-Casey Wharf inset (another place, at another scale). The same-zone step
-then looks north, 4 596 km of grid up zone 49 to Carnarvon, and a second
-part covers the map: its frame in eastings and northings, its 15" meridian
-ticks (the page's own meridians land on them to within 0.2 m, checked in
-`test/check-gridref.mjs`), a convergence of 0.43 degrees west, and the
-other stations' zones (Davis 43D, Mawson 41D) with links to start there.
+Casey, Davis and Mawson each have a story of their own that runs the other
+way, from local detail out. Each starts on the Australian Antarctic Data
+Centre's map of the station's buildings and structures ((c) Commonwealth of
+Australia, CC BY 4.0):
+
+- Casey: the Red Shed on Map 5 (Map Catalogue No. 15879, 2023), on UTM 49S.
+- Davis: the living quarters on Map 4 (No. 15894, 2023), on UTM 43S.
+- Mawson: the Red Shed on the station map (No. 14456, 2016), on UTM 41S.
+
+Each map is a Geospatial PDF on the station's own UTM zone, the grid the
+page draws the station on, so it needs no warping. `test/make-aadc-map.py`
+renders it at 250 dpi, crops it to its frame and writes
+`data/aadc-<station>.webp` with its geotransform in `data/aadc-<station>.json`.
+The page draws it with that affine transform; Casey's legend and Casey
+Wharf inset (another place, at another scale) are left out. The same-zone
+step then looks north up the zone: Casey to Carnarvon, Davis to Atlas Cove
+on Heard Island, Mawson to Port Mathurin on Rodrigues (both in the place
+list, with stories that run down to the station).
+
+The second part covers the map:
+
+- its frame in eastings and northings;
+- true north against grid north. Casey's 15" and Mawson's 20" meridian
+  ticks, and their parallel ticks, are where the page's projection puts
+  them, to within 2 px at 250 dpi (0.6 m). Davis's map draws no ticks, and
+  its meridian labels are about 180 m apart where 15" of longitude is
+  170 m. Davis is 1.3 km from 78E, the edge of zone 43, so its meridians
+  lean 2.76 degrees and the kilometre grid step shows the zone edge;
+- the station's ARGN receiver (CAS1, DAV1, MAW1), placed from the X, Y, Z
+  in its IGS site log. It lands on the map's antenna symbol, a check that
+  owes nothing to the map's own georeferencing;
+- the other stations' zones, with links to start there.
+
+`test/check-gridref.mjs` checks the ticks and the receivers against the map
+images.
 
 ## AAT grid
 
@@ -1707,7 +1727,7 @@ chile.html, js/chile.js                Which grid for Chile? UTM 19S/18S, one TM
 insets.html, js/insets.js              Insets: why Alaska is in a box; true place, GS50, moved land, ten other countries, your own layout
 australia.html, js/australia.js        Australia, faceted: overview plus panels in their own CRS for every territory and the AAT
 sentinel.html, js/sentinel.js          MGRS and Sentinel-2 page
-gridref.html, js/gridref.js            Grid references: a scrolling explainer from a street directory page (or Casey's station map) out to UTM and UPS
+gridref.html, js/gridref.js            Grid references: a scrolling explainer from a street directory page (or an Antarctic station map) out to UTM and UPS
 aatgrid.html, js/aatgrid.js            AAT grid: a mini aatgrid, one tile lattice in every UTM south zone
 bins.html, js/bins.js                  L3 bins page
 tissot.html, js/tissot-page.js         Distortion page (Tissot's indicatrix and factor fields)
@@ -1812,7 +1832,7 @@ data/countries-110m.json   Natural Earth 110m country parts as flat [lon, lat] r
 data/frame/                scenes for the Frame page: a USGS 3DEP lidar window (juneau/) and the scenespec polar mesh
 data/s2-tiles.json         which MGRS squares are Sentinel-2 tiles (ESA tiling grid)
 data/carnarvon-streets.json  Carnarvon's named streets from OpenStreetMap (ODbL), for the Grid references street index
-data/casey-map5.webp, .json  the AADC's Map 5 of Casey station (CC BY 4.0), cropped on UTM 49S, for Grid references
+data/aadc-<station>.webp, .json  the AADC's maps of Casey, Davis and Mawson (CC BY 4.0), cropped on their UTM zones, for Grid references
 test/fixtures/             reference points projected by PROJ
 data/                      Natural Earth coastlines as [lon, lat, ...] polylines
 test/check-pure.mjs        the core modules load in Node with no DOM, canvas or three.js

@@ -5,6 +5,7 @@
 import fs from "fs";
 import * as G from "../src/core/gridref.js";
 import * as M from "../src/core/mgrs.js";
+import { STATIONS, geodetic } from "../src/core/station.js";
 
 const fx = JSON.parse(fs.readFileSync(new URL("./fixtures/gridref-proj.json", import.meta.url)));
 let fails = 0;
@@ -87,22 +88,47 @@ check(idx.every((r) => r.squares.some((q) => q === r.ref)), "an index ref not am
 const casey = G.describe(110.5269, -66.2823);
 check(casey.zone === 49 && casey.gzd === "49D" && casey.square === "DG" && Math.abs(G.zoneWidth(-66.2823) - 269e3) < 1e3, `Casey ${casey.mgrs}`);
 
-// the AADC's Map 5 of Casey (data/casey-map5.json, from test/make-casey-map.py): on UTM 49S with
-// north up, its frame round the station, the Red Shed pin on the shed, and its 15" meridian
-// ticks (measured on the image at columns 178.5, 835.5 and 1492.5 of the top row) where this
-// projection puts those meridians
-const cm = JSON.parse(fs.readFileSync(new URL("../data/casey-map5.json", import.meta.url)));
-const [x0, dx, rx, y0, ry, dy] = cm.transform;
-check(cm.crs === "EPSG:32749" && Math.abs(rx / dx) < 1e-3 && Math.abs(ry / dy) < 1e-3, `Casey map not north up on 49S: ${cm.crs} ${cm.transform}`);
-const fw = cm.width * dx, fh = -cm.height * dy;
-check(Math.abs(fw - 773) < 2 && Math.abs(fh - 473) < 2, `Casey map frame ${fw} x ${fh} m`);
-const shed = G.describe(110.52664, -66.28258);
-check(Math.hypot(shed.e - cm.redShed[0], shed.n - cm.redShed[1]) < 2, `Red Shed pin ${shed.e},${shed.n} vs ${cm.redShed}`);
-check(casey.e > x0 && casey.e < x0 + fw && casey.n < y0 && casey.n > y0 - fh, "Casey (station.js) off the map");
-for (const [sec, col] of [[15, 178.5], [30, 835.5], [45, 1492.5]]) {
-  const [, lat] = M.fromUTM(49, true, x0 + col * dx, y0);
-  const u = M.toUTM(110 + 31 / 60 + sec / 3600, lat, 49, true);
-  check(Math.abs(u.e - (x0 + col * dx)) < 1, `110 31'${sec}" off the map's tick by ${(u.e - x0 - col * dx).toFixed(2)} m`);
+// the AADC's station maps (data/aadc-<station>.json, from test/make-aadc-map.py): each on its
+// station's own UTM zone with north up, the pin on its building, the station (station.js) on
+// the map, the map's red meridian and parallel ticks (measured on the 250 dpi render; Davis's
+// map has none) where this projection puts them, and the IGS position of each station's ARGN
+// receiver inside the map's antenna symbol (its pixel bounds, measured the same way)
+// (ticks in arc-seconds: 397875 is 110 31'15" E, -238610 is 66 16'50" S)
+const MAPS = {
+  casey: { zone: 49, size: [773, 473], pin: [110.52664, -66.28258],
+    meridians: [[397875, 178.5], [397890, 835.5], [397905, 1493.5], [397920, 2150.5]], parallels: [[-238610, 157.5]],
+    symbol: [6, 12, 1263, 1281] },
+  davis: { zone: 43, size: [731, 447], pin: [77.96732, -68.57704], meridians: [], parallels: [],
+    symbol: [2070, 2076, 1182, 1200] },
+  mawson: { zone: 41, size: [560, 744], pin: [62.87426, -67.60326],
+    meridians: [[226340, 632.5], [226360, 1407.5]], parallels: [[-243360, 402.5], [-243370, 1418.5], [-243380, 2434]],
+    symbol: [423, 429, 2138, 2157] }
+};
+for (const [key, t] of Object.entries(MAPS)) {
+  const m = JSON.parse(fs.readFileSync(new URL(`../data/aadc-${key}.json`, import.meta.url)));
+  const [x0, dx, rx, y0, ry, dy] = m.transform, det = dx * dy - rx * ry;
+  const toPx = (e, n) => [((e - x0) * dy - (n - y0) * rx) / det, ((n - y0) * dx - (e - x0) * ry) / det];
+  const toEN = (i, j) => [x0 + i * dx + j * rx, y0 + i * ry + j * dy];
+  check(m.crs === `EPSG:${32700 + t.zone}` && Math.abs(rx / dx) < 1e-3 && Math.abs(ry / dy) < 1e-3, `${key} map not north up on ${t.zone}S: ${m.crs}`);
+  const fw = m.width * dx, fh = -m.height * dy;
+  check(Math.abs(fw - t.size[0]) < 2 && Math.abs(fh - t.size[1]) < 2, `${key} map frame ${fw} x ${fh} m`);
+  const pin = G.describe(...t.pin);
+  check(pin.zone === t.zone && Math.hypot(pin.e - m.pin[1], pin.n - m.pin[2]) < 2, `${key} pin ${pin.e},${pin.n} vs ${m.pin}`);
+  const st = STATIONS[key], u = M.toUTM(st.lon, st.lat, t.zone, true), [si, sj] = toPx(u.e, u.n);
+  check(si > 0 && si < m.width && sj > 0 && sj < m.height, `${key} (station.js) off its map`);
+  // a meridian's column on the top row, and a parallel's row on the right edge
+  for (const [sec, col] of t.meridians) {
+    let i = col;
+    for (let it = 0; it < 20; it++) { const [, lat] = M.fromUTM(t.zone, true, ...toEN(i, 0)); const v = M.toUTM(sec / 3600, lat, t.zone, true); i = toPx(v.e, v.n)[0]; }
+    check(Math.abs(i - col) < 2, `${key} ${sec}" E is ${(i - col).toFixed(1)} px off the map's tick`);
+  }
+  for (const [sec, row] of t.parallels) {
+    let j = row;
+    for (let it = 0; it < 20; it++) { const [lon] = M.fromUTM(t.zone, true, ...toEN(m.width - 1, j)); const v = M.toUTM(lon, sec / 3600, t.zone, true); j = toPx(v.e, v.n)[1]; }
+    check(Math.abs(j - row) < 2, `${key} ${sec}" N is ${(j - row).toFixed(1)} px off the map's tick`);
+  }
+  const [glon, glat] = geodetic(...m.gnss.xyz), g = M.toUTM(glon, glat, t.zone, true), [gi, gj] = toPx(g.e, g.n), [a, b, c, e] = t.symbol;
+  check(gi > a - 2 && gi < b + 2 && gj > c - 2 && gj < e + 2, `${key} ${m.gnss.code} at ${gi.toFixed(1)},${gj.toFixed(1)}, off the antenna symbol`);
 }
 
 if (fails) { console.log(`${fails} failures`); process.exit(1); }
