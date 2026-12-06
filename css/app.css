@@ -475,3 +475,8 @@ body.gridref .street-index button b { color: #aab4ff; font-weight: 500; white-sp
 body.gridref .street-index button:hover { background: #1a2338; }
 body.gridref .street-index button.on { background: rgba(255,211,77,0.18); color: #ffe9a8; }
 body.gridref .street-pick { min-height: 2.6em; font-size: 13px; }
+/* Paper relief: the overview and the caveat on the table */
+.paper-loc { display: block; width: 100%; height: auto; margin: 6px 0 2px; border: 1px solid var(--line); border-radius: 4px; cursor: crosshair; background: #ddd8cf; }
+body.paper .paper-caveat { position: absolute; left: 10px; top: 8px; margin: 0; font-size: 12px; color: #3c352e; background: rgba(240, 236, 228, 0.75); padding: 3px 7px; border-radius: 3px; pointer-events: none; }
+body.paper .credit { color: #3c352e; text-shadow: none; background: rgba(240, 236, 228, 0.7); }
+body.paper .status.err { color: #e05a47; }

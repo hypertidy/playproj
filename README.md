@@ -1478,6 +1478,33 @@ Hash keys: `lon`, `lat`, `ext` (km), `n` (cells across), `src` (`dem`,
 0 for storeys), `qu` (`t`, `m3`), `mat`, `shape` (`cube`, `slab`, `pit`),
 `story` (a preset; keys the link also names win), `cam`.
 
+
+## Paper relief
+
+For illustration only: the Paper relief page is a picture of public grids and
+a printed chart, not survey, engineering or planning data. The page, every
+saved picture and every recorded turn say so.
+
+`paper.html` cuts a square of real ground out as a paper tile on a studio
+table, in the spirit of the paper-terrain explorer (MIT; technique only, no
+code or assets from it). The top is the printed IBCSO v2 chart draped on
+IBCSO's ice surface, or plain plaster, or layer tints, with contours drawn in
+the shader from true heights. The sides are cut through what is under the top:
+rock up to the bed, then ice; where hydrostatic balance puts the ice base above
+the bed the ice floats and the cavity is water (an approximation that ignores
+firn). "Sea to sea level" fills the open ocean too.
+
+Nothing is pre-baked. Each layer is a COG read in place, from the overview whose
+cells fit the tile, in its own CRS, and resampled bilinear onto one grid in the
+tile's CRS (`src/core/paper.js`: `pickLevel`, `pixelWindow`, `resample`,
+through proj4 where CRSs differ). The tile is cut in the source's CRS (EPSG:9354
+for IBCSO, MGA zone 55 for the Tasmania 2 m DEM) or on a Lambert azimuthal
+equal-area plane about the centre for lon/lat grids such as GEBCO 2026; Custom
+takes any elevation COG and map COG the browser can read. Heights are true
+metres times an exaggeration that goes down to x1; the table card gives a
+scale bar in ground distance from the projection's scale factor at the centre
+(`scaleFactor`). Save picture renders at up to 4x the screen; Record a turn
+writes a WebM of one orbit. Checked by `test/check-paper.mjs`.
 ## Navigation
 
 `navigate.html` is for trying the ways round a 3D scene, and for their names.
