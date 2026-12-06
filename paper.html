@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>playproj: Paper relief</title>
+<meta name="description" content="A square of real ground cut out as a paper tile: the printed IBCSO chart (or plaster, or layer tints) on true heights read from COGs, with its sides cut through rock, water and ice.">
+<link rel="stylesheet" href="css/app.css">
+<script src="js/mobile.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/proj4@2.12.1/dist/proj4.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module" src="js/paper.js"></script>
+</head>
+<body class="paper">
+<div id="app">
+  <main id="stage">
+    <div id="three"></div>
+    <a id="open-full" class="open-full" href="./paper.html" target="_blank" rel="noopener" hidden>Open in playproj</a>
+    <p class="paper-caveat">For illustration only: not survey, engineering or planning data.</p>
+    <p id="credit" class="credit"></p>
+  </main>
+
+  <aside id="panel">
+    <header>
+      <h1>playproj</h1>
+      <nav class="pages"><span class="group"><a href="./guide.html">Guide</a></span><span class="group"><a href="./">Perspective</a><a href="./cones.html">Cones and cylinders</a><a href="./sight.html">Sight and shade</a></span><span class="group"><a href="./spilhaus.html">Spilhaus</a><a href="./globals.html">Globals and interrupteds</a><a href="./peel.html">Peeling the orange</a><a href="./tissot.html">Distortion</a><a href="./chile.html">Which grid for Chile?</a><a href="./insets.html">Insets</a><a href="./australia.html">Australia, faceted</a></span><span class="group"><a href="./ellipsoid.html">Ellipsoid</a><a href="./geoid.html">Geoid</a><a href="./ortho.html">Orthorectification</a></span><span class="group"><a href="./cells.html">s2 cells</a><a href="./h3.html">H3 hexagons</a><a href="./bins.html">L3 bins</a><a href="./grids.html">Model grids</a><a href="./indexspace.html">Index space</a><a href="./sentinel.html">MGRS and Sentinel-2</a><a href="./gridref.html">Grid references</a><a href="./aatgrid.html">AAT grid</a><a href="./structure.html">Tiles and overviews</a><a href="./rectilinear.html">Rectilinear chunks</a><a href="./store.html">Icechunk and Zarr</a><a href="./rasterize.html">Rasterize</a><a href="./affine.html">Affine</a><a href="./regular.html">Regular in what?</a><a href="./hull.html">Convex hull</a></span><span class="group"><a href="./catastrophes.html">Catastrophes</a><a href="./texture.html">Texture mapping</a><a href="./penguin.html">Penguin datum</a><a href="./example.html">For example</a></span><span class="group"><a href="./homage.html">Homage</a><a href="./vicgrid.html">VicGrid</a></span><span class="group"><a href="./nuyina.html">Nuyina</a><a href="./rhumb.html">Rhumb lines</a><a href="./coastlen.html">Coastline length</a><a href="./frame.html">Frame</a><a href="./fourd.html">Time and depth</a><a href="./cutaway.html">Cutaway</a><a href="./voxels.html">Voxels</a><a href="./story.html">Story</a><a href="./paper.html" aria-current="page">Paper relief</a><a href="./navigate.html">Navigation</a></span></nav>
+    </header>
+
+    <section class="embed-keep">
+      <label class="row" for="src"><span>Source</span></label>
+      <select id="src" class="wide" aria-label="Where the heights and the map come from"></select>
+      <label class="row" for="place"><span>Place</span></label>
+      <select id="place" class="wide" aria-label="A place to cut the tile"></select>
+      <canvas id="loc" class="paper-loc" width="360" height="360" aria-label="Overview: click to move the tile"></canvas>
+      <p class="hint">Click the overview to move the tile there.</p>
+      <div class="buttons">
+        <button id="hero" type="button">On the table</button>
+        <button id="low" type="button">Low</button>
+        <button id="over" type="button">From above</button>
+      </div>
+      <p id="status" class="status" role="status"></p>
+    </section>
+
+    <section>
+      <label class="row" for="lonlat"><span>Centre (lon, lat)</span></label>
+      <input id="lonlat" type="text" class="wide" spellcheck="false" aria-label="Centre longitude and latitude, in degrees">
+      <label class="row" for="size"><span>Tile width</span><output id="size-out"></output></label>
+      <input id="size" type="range" min="0" max="3.9" step="0.01" aria-label="Tile width, as a power of ten kilometres">
+      <label class="row" for="vx"><span>Vertical exaggeration</span><output id="vx-out"></output></label>
+      <input id="vx" type="range" min="0" max="3" step="0.01" aria-label="Vertical exaggeration, as a power of ten">
+      <div class="buttons">
+        <button id="vx-auto" type="button">Auto</button>
+        <button id="vx-one" type="button">True scale (x1)</button>
+      </div>
+      <label class="row" for="mode"><span>Top</span></label>
+      <select id="mode" class="wide" aria-label="What the top of the tile shows">
+        <option value="map">The map</option>
+        <option value="plaster">Plaster</option>
+        <option value="tint">Layer tints</option>
+      </select>
+      <div class="toggles">
+        <label><input id="cont" type="checkbox"> Contours</label>
+        <label><input id="grat" type="checkbox"> Graticule</label>
+        <label><input id="sea" type="checkbox"> Sea to sea level</label>
+        <label><input id="aged" type="checkbox"> Aged paper</label>
+        <label><input id="hi" type="checkbox"> Finer (slower)</label>
+      </div>
+      <div id="custom" hidden>
+        <label class="row" for="top-url"><span>Elevation COG URL</span></label>
+        <input id="top-url" type="url" class="wide" spellcheck="false" aria-label="URL of an elevation COG">
+        <label class="row" for="drape-url"><span>Map COG URL (optional)</span></label>
+        <input id="drape-url" type="url" class="wide" spellcheck="false" aria-label="URL of a map or image COG">
+        <p class="hint">Both must allow cross-origin range requests. The tile is cut in the elevation COG's CRS
+          (or equal-area about the centre for lon/lat); the map can be in any CRS this page knows and is
+          resampled onto it.</p>
+      </div>
+    </section>
+
+    <section>
+      <div class="buttons">
+        <button id="save-png" type="button">Save picture</button>
+        <select id="png-scale" aria-label="Picture size, times the screen">
+          <option value="1">1x</option><option value="2" selected>2x</option><option value="3">3x</option><option value="4">4x</option>
+        </select>
+      </div>
+      <div class="buttons">
+        <button id="turn" type="button">Record a turn</button>
+        <select id="turn-secs" aria-label="Seconds for one turn">
+          <option value="8">8 s</option><option value="12" selected>12 s</option><option value="20">20 s</option>
+        </select>
+      </div>
+      <p class="hint"><b>For illustration only.</b> Pictures and turns carry this caveat and the data credit in a strip
+        along the bottom. Nothing here is survey, engineering or planning data.</p>
+    </section>
+
+    <section>
+      <table id="out" class="readout"></table>
+    </section>
+
+    <section class="about">
+      <details open>
+        <summary>How it works</summary>
+        <p>A square of ground is cut out and set on a table like a paper model. The <b>top</b> is a regular
+          mesh in the source's own CRS (EPSG:9354 for IBCSO, MGA zone 55 for the Tasmania DEM), or on a
+          Lambert azimuthal equal-area plane about the centre for a lon/lat grid such as GEBCO, so the tile,
+          the map and the scale bar share one plane. Its heights are read from cloud-optimised GeoTIFFs in
+          place: only the window under the tile, from the overview whose cells are about one mesh cell, then
+          resampled bilinear onto the mesh (through proj4 when the COG is in another CRS).</p>
+        <p>The <b>map</b> on top is a COG too: for IBCSO it is the printed IBCSO v2 chart, georeferenced to the
+          same polar stereographic as the grids, read at about one chart pixel a texel. <b>Plaster</b> leaves the top
+          white and lets the light do the work; <b>layer tints</b> colour it by height. <b>Contours</b> are drawn in
+          the shader from the true heights, every fifth darker and the coast at 0 m.</p>
+        <p>The <b>sides</b> are cut through what is under the top. With a bed under an ice surface (IBCSO) each
+          column is rock up to the bed, then ice; where the ice surface is low enough that hydrostatic balance
+          (ice 917, sea water 1027 kg/m3) puts the ice base above the bed, the ice floats and the gap is water:
+          an ice shelf and its cavity, approximately, since firn is ignored. <b>Sea to sea level</b> fills the
+          open ocean too and lays a sheet of glassine at 0 m. The sheets of the paper stack are only texture.</p>
+        <p><b>Heights are true</b>, in metres, times the exaggeration, which goes down to x1 (true scale).
+          Auto stands the tile's relief up to about 8% of its width. The card on the table gives a scale bar in
+          ground distance at the centre, from the projection's scale factor there (polar stereographic is
+          only true at 65 S for IBCSO), and the tile's ground width.</p>
+        <p>This is inspired by the paper-terrain explorer (MIT), which drapes historical USGS maps on 3DEP lidar
+          in Web Mercator tiles. Here nothing is pre-baked: every layer streams from its COG in its own CRS, the
+          map and the heights are co-registered on one grid, heights are not rescaled to fit, and the sides show
+          the layers.</p>
+        <p>Hash keys: <code>src</code> (<code>ibcso-chart</code>, <code>ibcso-bed</code>, <code>gebco</code>,
+          <code>tasdem</code>, <code>custom</code>), <code>place</code>, <code>lon</code>, <code>lat</code>,
+          <code>size</code> (km), <code>vx</code> (0 for auto), <code>mode</code> (<code>map</code>,
+          <code>plaster</code>, <code>tint</code>), <code>cont</code>, <code>grat</code>, <code>sea</code>,
+          <code>aged</code>, <code>hi</code>, <code>top</code> and <code>drape</code> (custom COG URLs),
+          <code>cam</code>.</p>
+        <ul class="credits">
+          <li>IBCSO v2 grids and chart: Dorschel et al. (2022), doi:10.1594/PANGAEA.937574, CC BY 4.0, as COGs on
+            <a href="https://source.coop/ausantarctic/ibcso">Source Cooperative</a>.</li>
+          <li>GEBCO Compilation Group (2026) GEBCO 2026 Grid, from
+            <a href="https://source.coop/ausantarctic/gebco">Source Cooperative</a>.</li>
+          <li>Tasmania 2 m DEM, Mineral Resources Tasmania, The LIST &copy; State of Tasmania (CC BY 3.0 AU), from
+            <a href="https://source.coop/alexgleith/tasmania-dem-2m">Source Cooperative</a>.</li>
+          <li>Read with <a href="https://geotiffjs.github.io/">geotiff.js</a> and
+            <a href="https://github.com/proj4js/proj4js">proj4js</a>; drawn with <a href="https://threejs.org/">three.js</a>.</li>
+          <li>Technique inspired by <a href="https://github.com/alexanderchen/paper-terrain">paper-terrain</a> (MIT);
+            no code or assets from it are used here.</li>
+        </ul>
+      </details>
+    </section>
+
+    <section class="share">
+      <button id="copy-link" type="button">Copy link</button>
+      <button id="copy-embed" type="button">Copy embed code</button>
+      <a href="https://github.com/hypertidy/playproj">Source and contributing</a>
+    </section>
+  </aside>
+</div>
+</body>
+</html>

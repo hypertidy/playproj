@@ -70,6 +70,7 @@ export * as palette from "./palette.js";
 export * as meshframe from "./meshframe.js";
 export * as voxels from "./voxels.js";
 export * as story from "./story.js";
+export * as paper from "./paper.js";
 export * as navigate from "./navigate.js";
 export * as cavity from "./cavity.js";
 export * as rema from "./rema.js";
