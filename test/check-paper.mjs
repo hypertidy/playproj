@@ -117,5 +117,18 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
   check(P.meshCells(800000, 500) === 512 && P.meshCells(10000, 500) === 64 && P.meshCells(100000, 500) === 200, "mesh cells");
 }
 
+// web mercator tiles: zoom, range and mosaic grid
+{
+  // zoom 0 is one 256 px tile over 2 * MERC_HALF metres
+  check(P.mercZoom(2 * P.MERC_HALF / 256, 0) === 0 && P.mercZoom(2 * P.MERC_HALF / 512, 0) === 1, "merc zoom at the equator");
+  // at 60 degrees a pixel covers half the ground, so one zoom less
+  check(P.mercZoom(2 * P.MERC_HALF / 1024, 60) === 1, "merc zoom with latitude");
+  check(P.mercZoom(0.001, 0, 0, 18) === 18, "merc zoom capped");
+  const r = P.mercTiles([-1, -1, 1, 1], 1);
+  check(r.tx0 === 0 && r.tx1 === 1 && r.ty0 === 0 && r.ty1 === 1 && P.tileCount(r) === 4, "merc tiles about the origin");
+  const g = P.mercGrid({ z: 2, tx0: 1, tx1: 2, ty0: 3, ty1: 3 });
+  check(g.w === 512 && g.h === 256 && g.x0 === -P.MERC_HALF / 2 && Math.abs(g.y0 + P.MERC_HALF / 2) < 1e-6 && g.dy < 0, "merc mosaic grid");
+}
+
 if (fails) { console.log(`check-paper: ${fails} failed`); process.exit(1); }
 console.log("check-paper: ok");

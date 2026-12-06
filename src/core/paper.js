@@ -219,3 +219,42 @@ export function fmtLength(m) {
 export function meshCells(size, srcCell, lo = 64, hi = 512) {
   return Math.max(lo, Math.min(hi, Math.round(size / srcCell)));
 }
+
+// ---------------------------------------------------------------- web mercator tiles
+//
+// A map can also come from a Web Mercator (EPSG:3857) XYZ tile cache, such as
+// the LIST's basemaps. These find the zoom and the tiles over a box, and the
+// grid of their mosaic in EPSG:3857 metres, so it is resampled like a COG.
+
+export const MERC_HALF = 20037508.342789244;
+
+// The zoom whose pixels are no bigger than ground metres at latitude lat
+// (a Mercator pixel is 2 * MERC_HALF / (256 * 2^z) metres of map, times
+// cos(lat) on the ground), between lo and hi.
+export function mercZoom(ground, lat, lo = 0, hi = 19) {
+  const z = Math.ceil(Math.log2((2 * MERC_HALF * Math.cos((lat * Math.PI) / 180)) / (256 * ground)) - 1e-9);
+  return Math.max(lo, Math.min(hi, z));
+}
+
+// The tiles at zoom z over a box in EPSG:3857 metres: { z, tx0, tx1, ty0, ty1 },
+// clamped to the world.
+export function mercTiles(box, z) {
+  const n = 2 ** z, t = (2 * MERC_HALF) / n;
+  const c = (v) => Math.max(0, Math.min(n - 1, v));
+  return {
+    z, tx0: c(Math.floor((box[0] + MERC_HALF) / t)), tx1: c(Math.floor((box[2] + MERC_HALF) / t - 1e-9)),
+    ty0: c(Math.floor((MERC_HALF - box[3]) / t)), ty1: c(Math.floor((MERC_HALF - box[1]) / t - 1e-9))
+  };
+}
+
+// The number of tiles in a range.
+export const tileCount = (r) => (r.tx1 - r.tx0 + 1) * (r.ty1 - r.ty0 + 1);
+
+// The mosaic of a tile range as a grid in EPSG:3857 metres, size pixels a tile.
+export function mercGrid(r, size = 256) {
+  const n = 2 ** r.z, t = (2 * MERC_HALF) / n;
+  return {
+    x0: -MERC_HALF + r.tx0 * t, y0: MERC_HALF - r.ty0 * t, dx: t / size, dy: -t / size,
+    w: (r.tx1 - r.tx0 + 1) * size, h: (r.ty1 - r.ty0 + 1) * size, points: false
+  };
+}

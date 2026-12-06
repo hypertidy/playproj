@@ -114,7 +114,11 @@
           place: only the window under the tile, from the overview whose cells are about one mesh cell, then
           resampled bilinear onto the mesh (through proj4 when the COG is in another CRS).</p>
         <p>The <b>map</b> on top is a COG too: for IBCSO it is the printed IBCSO v2 chart, georeferenced to the
-          same polar stereographic as the grids, read at about one chart pixel a texel. <b>Plaster</b> leaves the top
+          same polar stereographic as the grids, read at about one chart pixel a texel. For the Tasmania 2 m DEM it is
+          the LIST Topographic basemap, a Web Mercator tile cache: the page takes the zoom whose pixels fit a texel
+          (at most 256 tiles), mosaics them and resamples the mosaic onto the tile from EPSG:3857, the same way as a
+          COG. Where the tiles do not load (outside Tasmania, or a browser the server will not share them with) the
+          page says so and leaves the top as plaster. <b>Plaster</b> leaves the top
           white and lets the light do the work; <b>layer tints</b> colour it by height. <b>Contours</b> are drawn in
           the shader from the true heights, every fifth darker and the coast at 0 m.</p>
         <p>The <b>sides</b> are cut through what is under the top. With a bed under an ice surface (IBCSO) each
@@ -143,6 +147,8 @@
             <a href="https://source.coop/ausantarctic/gebco">Source Cooperative</a>.</li>
           <li>Tasmania 2 m DEM, Mineral Resources Tasmania, The LIST &copy; State of Tasmania (CC BY 3.0 AU), from
             <a href="https://source.coop/alexgleith/tasmania-dem-2m">Source Cooperative</a>.</li>
+          <li>LIST Topographic basemap from <a href="https://www.thelist.tas.gov.au/">the LIST</a> &copy; State of
+            Tasmania, under the LIST web services terms.</li>
           <li>Read with <a href="https://geotiffjs.github.io/">geotiff.js</a> and
             <a href="https://github.com/proj4js/proj4js">proj4js</a>; drawn with <a href="https://threejs.org/">three.js</a>.</li>
           <li>Technique inspired by <a href="https://github.com/alexanderchen/paper-terrain">paper-terrain</a> (MIT);
