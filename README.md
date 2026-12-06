@@ -1500,7 +1500,10 @@ tile's CRS (`src/core/paper.js`: `pickLevel`, `pixelWindow`, `resample`,
 through proj4 where CRSs differ). The tile is cut in the source's CRS (EPSG:9354
 for IBCSO, MGA zone 55 for the Tasmania 2 m DEM) or on a Lambert azimuthal
 equal-area plane about the centre for lon/lat grids such as GEBCO 2026; Custom
-takes any elevation COG and map COG the browser can read. Heights are true
+takes any elevation COG and map COG the browser can read. The Tasmania DEM's
+top defaults to the LIST Topographic basemap, a Web Mercator tile cache read at
+the zoom that fits (`mercZoom`, `mercTiles`, `mercGrid`) and resampled from
+EPSG:3857 like a COG. Heights are true
 metres times an exaggeration that goes down to x1; the table card gives a
 scale bar in ground distance from the projection's scale factor at the centre
 (`scaleFactor`). Save picture renders at up to 4x the screen; Record a turn

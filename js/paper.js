@@ -24,6 +24,7 @@ const CAVEAT = "For illustration only: not survey, engineering or planning data.
 const S3 = "https://s3.us-west-2.amazonaws.com/us-west-2.opendata.source.coop";
 const IB = `${S3}/ausantarctic/ibcso/v2`;
 const WIDTH = 10; // the tile is this many world units across
+const LIST_TOPO = "https://services.thelist.tas.gov.au/arcgis/rest/services/Basemaps/Topographic/MapServer/tile/{z}/{y}/{x}";
 
 // ---------------------------------------------------------------- CRS
 
@@ -81,7 +82,8 @@ const SOURCES = {
   tasdem: {
     name: "Tasmania 2 m DEM (MGA zone 55)",
     crs: 28355, top: `${S3}/alexgleith/tasmania-dem-2m/Tasmania_Statewide_2m_DEM_14-08-2021.tif`, bed: null, drape: null,
-    mode: "plaster", credit: "Tasmania 2 m DEM, Mineral Resources Tasmania, The LIST (c) State of Tasmania (CC BY 3.0 AU), as a COG on Source Cooperative",
+    tiles: { url: LIST_TOPO, label: "LIST Topographic", maxZoom: 18 },
+    mode: "map", credit: "Tasmania 2 m DEM, Mineral Resources Tasmania; LIST Topographic basemap; both the LIST (c) State of Tasmania. DEM as a COG on Source Cooperative",
     places: [
       { key: "kunanyi", name: "kunanyi / Mount Wellington and Hobart", lon: 147.27, lat: -42.89, size: 14 },
       { key: "mcrobies", name: "McRobies Gully", lon: 147.2869, lat: -42.8876, size: 3 },
@@ -115,7 +117,7 @@ const readHash = () => readParams(state, DEFAULTS, parse);
 
 const source = () => SOURCES[state.src];
 const modeOf = () => {
-  const s = source(), hasMap = !!(state.src === "custom" ? state.drape : s.drape);
+  const s = source(), hasMap = !!(state.src === "custom" ? state.drape : s.drape || s.tiles);
   const m = state.mode || s.mode;
   return m === "map" && !hasMap ? "plaster" : m;
 };
@@ -182,6 +184,47 @@ async function readLayer(cog, tile, out, { rgb = false, maxRead = 4096 } = {}) {
   const g = P.windowGrid(lv, win, rw, rh);
   return P.resample({ data, g, bands, nodata: rgb ? null : cog.nodata }, out, f);
 }
+// A Web Mercator XYZ tile cache ({ url with {z}/{y}/{x}, label, maxZoom }) as a
+// map over the tile: the zoom whose pixels fit a texel at the centre (at
+// most 256 tiles), mosaicked, then resampled like a COG from EPSG:3857.
+// Tiles that fail to load are left missing (paper colour).
+async function readTileMap(src, tile, box, cx, cy, size) {
+  const toM = proj4(tile.def, "EPSG:3857"), f = (x, y) => toM.forward([x, y]);
+  const mbox = P.transformBox(box, f);
+  const lat = proj4(tile.def, "EPSG:4326").forward([cx, cy])[1];
+  const cap = state.hi ? 4096 : 2048;
+  let z = P.mercZoom(size / cap, lat, 1, src.maxZoom || 18), r = P.mercTiles(mbox, z);
+  while (P.tileCount(r) > 256 && z > 1) r = P.mercTiles(mbox, --z);
+  const g = P.mercGrid(r), cols = r.tx1 - r.tx0 + 1, count = P.tileCount(r);
+  setStatus(`Loading ${count} ${src.label} tiles at zoom ${z}...`);
+  const c = document.createElement("canvas");
+  c.width = g.w; c.height = g.h;
+  const cg = c.getContext("2d");
+  let missing = 0;
+  const jobs = [];
+  for (let ty = r.ty0; ty <= r.ty1; ty++) for (let tx = r.tx0; tx <= r.tx1; tx++) {
+    const u = src.url.replace("{z}", z).replace("{y}", ty).replace("{x}", tx);
+    jobs.push(new Promise((res) => {
+      const im = new Image();
+      im.crossOrigin = "anonymous";
+      im.onload = () => { cg.drawImage(im, (tx - r.tx0) * 256, (ty - r.ty0) * 256, 256, 256); res(); };
+      im.onerror = () => { missing++; res(); };
+      im.src = u;
+    }));
+  }
+  await Promise.all(jobs);
+  const px = cg.getImageData(0, 0, g.w, g.h).data, data = new Float32Array(g.w * g.h * 3);
+  for (let k = 0; k < g.w * g.h; k++) {
+    if (px[4 * k + 3] === 0) { data[3 * k] = data[3 * k + 1] = data[3 * k + 2] = NaN; continue; }
+    data[3 * k] = px[4 * k]; data[3 * k + 1] = px[4 * k + 1]; data[3 * k + 2] = px[4 * k + 2];
+  }
+  // texels: about as fine as the tiles at the centre, at most cap
+  const ground = ((2 * P.MERC_HALF) / (256 * 2 ** z)) * Math.cos((lat * Math.PI) / 180);
+  const w = Math.max(256, Math.min(cap, Math.round(size / ground)));
+  const rgb = P.resample({ data, g, bands: 3 }, P.cellGrid(box, w), f);
+  return { rgb, w, z, count, missing, cols };
+}
+
 const grey3 = (a) => { const o = new Uint8Array(a.length * 3); for (let k = 0; k < a.length; k++) o[3 * k] = o[3 * k + 1] = o[3 * k + 2] = a[k]; return o; };
 
 // ---------------------------------------------------------------- stage
@@ -366,7 +409,7 @@ async function build() {
     }
     const stats = P.fillMissing(top);
     if (bed) for (let k = 0; k < bed.length; k++) if (bed[k] !== bed[k]) bed[k] = top[k];
-    let tex = null, texNote = "";
+    let tex = null, texNote = "", warn = "";
     if (urls.drape) {
       const dc = await openCog(urls.drape);
       const fd = toLayer(tile, dc);
@@ -377,6 +420,12 @@ async function build() {
       const rgb = await readLayer(dc, tile, P.cellGrid(box, tw), { rgb: true });
       tex = { rgb, w: tw };
       texNote = `map ${tw} px across (${P.fmtLength(size / tw)} a pixel)`;
+    } else if (urls.tiles) {
+      const t = await readTileMap(urls.tiles, tile, box, cx, cy, size);
+      if (t.missing < t.count) {
+        tex = { rgb: t.rgb, w: t.w };
+        texNote = `${urls.tiles.label} at zoom ${t.z}, ${t.count} tiles${t.missing ? `, ${t.missing} missing` : ""}; ${t.w} px across (${P.fmtLength(size / t.w)} a pixel)`;
+      } else warn = `No ${urls.tiles.label} tiles loaded (offline, outside its coverage, or blocked by CORS), so the top is plaster.`;
     }
     if (my !== seq) return;
     const inv = (x, y) => ll.inverse([x, y]);
@@ -385,7 +434,7 @@ async function build() {
     paintTexture();
     shape();
     locator();
-    setStatus("");
+    setStatus(warn, !!warn);
   } catch (e) {
     if (my !== seq) return;
     console.error(e);
@@ -765,7 +814,7 @@ function syncControls() {
   $("size").value = Math.log10(state.size);
   $("size-out").textContent = P.fmtLength(state.size * 1000);
   $("mode").value = modeOf();
-  $("mode").querySelector('option[value="map"]').disabled = !(state.src === "custom" ? state.drape : s.drape);
+  $("mode").querySelector('option[value="map"]').disabled = !(state.src === "custom" ? state.drape : s.drape || s.tiles);
   $("cont").checked = contoursOn();
   $("grat").checked = !!state.grat;
   $("sea").checked = !!state.sea;
