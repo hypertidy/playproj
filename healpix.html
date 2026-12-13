@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>playproj: HEALPix</title>
+<meta name="description" content="HEALPix: equal-area pixels on the sphere, the cylinder and triangles that lay them flat, NESTED and RING indexes, and the software that uses them.">
+<link rel="stylesheet" href="css/app.css">
+<script src="js/mobile.js" defer></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module" src="js/healpix.js"></script>
+</head>
+<body>
+<div id="app">
+  <main id="stage">
+    <div id="three"></div>
+    <a id="open-full" class="open-full" href="./healpix.html" target="_blank" rel="noopener" hidden>Open in playproj</a>
+    <p id="credit" class="credit"></p>
+  </main>
+
+  <aside id="panel">
+    <header>
+      <h1>playproj</h1>
+      <nav class="pages"><span class="group"><a href="./guide.html">Guide</a></span><span class="group"><a href="./">Perspective</a><a href="./cones.html">Cones and cylinders</a><a href="./sight.html">Sight and shade</a></span><span class="group"><a href="./spilhaus.html">Spilhaus</a><a href="./globals.html">Globals and interrupteds</a><a href="./peel.html">Peeling the orange</a><a href="./tissot.html">Distortion</a><a href="./chile.html">Which grid for Chile?</a><a href="./insets.html">Insets</a><a href="./australia.html">Australia, faceted</a></span><span class="group"><a href="./ellipsoid.html">Ellipsoid</a><a href="./geoid.html">Geoid</a><a href="./ortho.html">Orthorectification</a></span><span class="group"><a href="./cells.html">s2 cells</a><a href="./h3.html">H3 hexagons</a><a href="./healpix.html" aria-current="page">HEALPix</a><a href="./bins.html">L3 bins</a><a href="./grids.html">Model grids</a><a href="./indexspace.html">Index space</a><a href="./sentinel.html">MGRS and Sentinel-2</a><a href="./gridref.html">Grid references</a><a href="./aatgrid.html">AAT grid</a><a href="./structure.html">Tiles and overviews</a><a href="./rectilinear.html">Rectilinear chunks</a><a href="./store.html">Icechunk and Zarr</a><a href="./rasterize.html">Rasterize</a><a href="./affine.html">Affine</a><a href="./regular.html">Regular in what?</a><a href="./hull.html">Convex hull</a></span><span class="group"><a href="./catastrophes.html">Catastrophes</a><a href="./texture.html">Texture mapping</a><a href="./penguin.html">Penguin datum</a><a href="./example.html">For example</a></span><span class="group"><a href="./homage.html">Homage</a><a href="./vicgrid.html">VicGrid</a></span><span class="group"><a href="./nuyina.html">Nuyina</a><a href="./rhumb.html">Rhumb lines</a><a href="./coastlen.html">Coastline length</a><a href="./frame.html">Frame</a><a href="./fourd.html">Time and depth</a><a href="./cutaway.html">Cutaway</a><a href="./voxels.html">Voxels</a><a href="./story.html">Story</a><a href="./paper.html">Paper relief</a><a href="./navigate.html">Navigation</a></span></nav>
+    </header>
+
+    <section class="embed-keep">
+      <label class="row" for="k"><span>Order</span><output id="k-out"></output></label>
+      <input id="k" type="range" min="0" max="7" step="1" aria-label="HEALPix order (Nside is 2 to the power order)">
+      <p id="k-hint" class="hint"></p>
+      <label class="row" for="t"><span>Fold</span><output id="t-out"></output></label>
+      <input id="t" type="range" min="0" max="1" step="0.005" aria-label="Globe to cylinder to flat map">
+      <div class="buttons">
+        <button id="play" type="button">Unfold</button>
+      </div>
+    </section>
+
+    <section>
+      <label class="row" for="col"><span>Colour pixels by</span></label>
+      <select id="col" class="wide">
+        <option value="nest">NESTED index</option>
+        <option value="ring">RING index</option>
+        <option value="rings">Ring of latitude (alternating)</option>
+        <option value="face">Base pixel (12 of them)</option>
+        <option value="none">Nothing</option>
+      </select>
+      <div class="toggles">
+        <label><input id="path" type="checkbox"> Index path</label>
+        <label><input id="lab" type="checkbox"> Numbers</label>
+        <label><input id="grid" type="checkbox"> Pixel grid</label>
+        <label><input id="coast" type="checkbox"> Coastline</label>
+        <label><input id="zone" type="checkbox"> 41.8&deg; line</label>
+      </div>
+      <p class="hint">The path joins pixel centres in index order (to order 5); numbers show to order 3. Colour by RING index (or ring of latitude) to number and walk the pixels in RING order.</p>
+      <div class="buttons">
+        <button id="reset-view" type="button">Reset view</button>
+      </div>
+    </section>
+
+    <section>
+      <label class="row" for="pix"><span>Pixel</span><output id="pix-head"></output></label>
+      <div class="projline">
+        <input id="pix" class="token" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" placeholder="click, or type an index" aria-label="Pixel index at the current order">
+        <select id="scheme" aria-label="Index scheme">
+          <option value="nest">NESTED</option>
+          <option value="ring">RING</option>
+        </select>
+      </div>
+      <p id="pix-info" class="badge"></p>
+      <div class="buttons">
+        <button id="pix-up" type="button" class="small" disabled>Parent</button>
+        <button id="pix-down" type="button" class="small" disabled>Child</button>
+        <button id="copy-geojson" type="button" class="small" disabled>GeoJSON</button>
+      </div>
+      <pre id="pix-code" class="gdal"></pre>
+    </section>
+
+    <section>
+      <label class="row" for="lay"><span>Flat, as PROJ lays it out</span></label>
+      <canvas id="layout" class="inset" width="560" height="420"></canvas>
+      <div class="buttons">
+        <select id="lay" aria-label="Layout">
+          <option value="healpix">HEALPix</option>
+          <option value="rhealpix">rHEALPix</option>
+        </select>
+        <label class="inline" for="ns">north square
+          <select id="ns"><option>0</option><option>1</option><option>2</option><option>3</option></select>
+        </label>
+        <label class="inline" for="ss">south square
+          <select id="ss"><option>0</option><option>1</option><option>2</option><option>3</option></select>
+        </label>
+      </div>
+      <pre id="layout-def" class="projdef"></pre>
+      <p class="hint">rHEALPix turns each cap's four triangles about their tips into one square, over the column you pick: the same pixels in a shape with no gaps (the rHEALPix grid then cuts its squares 3 x 3, not 2 x 2). Click here to pick a pixel too.</p>
+    </section>
+
+    <section>
+      <label class="row" for="basemap"><span>Basemap</span></label>
+      <select id="basemap" class="wide"></select>
+      <p id="bm-status" class="status" role="status"></p>
+    </section>
+
+    <section class="about">
+      <details open>
+        <summary>How it works</summary>
+        <p>HEALPix cuts the sphere into 12 base pixels, then each pixel into four, over and over: at order k
+          there are 12 x 4^k pixels (Nside = 2^k along each side of a base pixel), <em>every one of the
+          same area</em>, and their centres sit on 4 Nside - 1 rings of constant latitude. It was made for
+          the sky (the cosmic microwave background maps of WMAP and Planck), where equal areas and rings
+          of latitude make spherical harmonics fast, and it is used for the Earth too.</p>
+        <p>Fold shows the projection that goes with it. Between 41.81&deg; north and south (where
+          sin(lat) = 2/3, the orange line) it is Lambert's cylindrical equal-area: the globe pushed out
+          sideways onto a cylinder, which keeps areas. Poleward of that line each quarter of a cap
+          becomes a triangle standing up from the cylinder (an interrupted Collignon projection, also
+          equal-area). Unroll the cylinder and the twelve base pixels are squares turned 45 degrees,
+          and so is every pixel at every order: on this plane the pixel edges are straight.</p>
+        <p>Two ways to number the same pixels. NESTED interleaves the bits of a pixel's column and row
+          within its base pixel, so the index path is a Z-shaped curve and a pixel's parent is its index
+          divided by four: good for trees, coarsening and neighbours. RING counts round each ring of
+          latitude from the north pole, eastward from longitude 0: good for spherical harmonics and for
+          working by latitude. Tick Index path to see each one.</p>
+        <p>PROJ's coordinates keep areas in proportion, not in square metres: with +R=1 the band is
+          y = (3 pi/8) sin(lat), so every area on the plane is 3 pi/8 (about 1.178) times its area on
+          the globe. PROJ <a href="https://github.com/OSGeo/PROJ/issues/4789">issue 4789</a> discusses
+          the scale. On an ellipsoid PROJ maps latitude to authalic latitude and projects the sphere of
+          the same area.</p>
+        <p>The pixels and the projection are in <code>src/core/healpix.js</code>, checked against healpy
+          (NESTED and RING indexes, centres, corners, points along edges, nest to ring) and PROJ
+          (healpix, all sixteen rhealpix layouts, healpix on WGS84) in
+          <code>test/check-healpix.mjs</code>.</p>
+      </details>
+    </section>
+
+    <section class="about">
+      <details>
+        <summary>Software</summary>
+        <ul class="credits">
+          <li><a href="https://healpix.sourceforge.io/">HEALPix</a>: the reference library (C, C++,
+            Fortran, IDL, Java and Python).</li>
+          <li><a href="https://healpy.readthedocs.io/">healpy</a>: Python on HEALPix C++: ang2pix,
+            pix2ang, nest2ring, boundaries, map plots and spherical harmonics.</li>
+          <li><a href="https://astropy-healpix.readthedocs.io/">astropy-healpix</a>: BSD-licensed Python
+            for the pixel arithmetic, nested and ring, with astropy coordinates.</li>
+          <li><a href="https://docs.rs/cdshealpix/latest/cdshealpix/">cdshealpix</a>: Rust, from CDS
+            Strasbourg, with Python bindings: NESTED indexes, cone and polygon coverage.</li>
+          <li><a href="https://healpix-geo.readthedocs.io/">healpix-geo</a>: Earth algorithms built on
+            cdshealpix, with cells on reference ellipsoids such as WGS84 (GRID4EARTH).</li>
+          <li><a href="https://xdggs.readthedocs.io/en/latest/tutorials/healpix.html">xdggs</a>: an
+            xarray extension for data indexed by discrete global grid cells, HEALPix among them.</li>
+          <li><a href="https://proj.org/en/stable/operations/projections/healpix.html">PROJ
+            +proj=healpix</a> (sphere and ellipsoid; +rot_xy since PROJ 6.3) and
+            <a href="https://proj.org/en/stable/operations/projections/rhealpix.html">+proj=rhealpix</a>
+            (+north_square, +south_square): the projection, not the pixel indexes. Written by Alex
+            Raichev and Michael Speth.</li>
+          <li>GDAL has no HEALPix driver or grid support of its own (none in GDAL 3.13 or in its
+            development branch, December 2026), but it reaches the projection through PROJ, so any
+            raster can be warped onto the HEALPix plane:
+            <code>gdalwarp -t_srs "+proj=healpix +ellps=WGS84" in.tif out.tif</code>. GeoTIFF has no
+            GeoKeys for it, so GDAL keeps the CRS in an .aux.xml beside the file. The
+            <a href="https://github.com/GRID4EARTH/healpix-proj">healpix-proj</a> study (GRID4EARTH)
+            checks that healpix-geo's cells match PROJ's plane exactly, writes one cell per pixel with a
+            geotransform turned 45 degrees, and reports that warping back needs
+            <code>-wo SOURCE_EXTRA</code>.</li>
+          <li><a href="https://docs.ogc.org/is/21-038r1/21-038r1.html">OGC API - DGGS</a> describes a
+            HEALPix grid (informative annex) with the projection string
+            <code>+proj=healpix +ellps=WGS84</code>. The rHEALPix grid has its own Python package,
+            <a href="https://pypi.org/project/rHEALPixDGGS/">rHEALPixDGGS</a>.</li>
+        </ul>
+      </details>
+    </section>
+
+    <section class="about">
+      <details>
+        <summary>Credits</summary>
+        <ul class="credits">
+          <li>HEALPix: K. M. Gorski, E. Hivon, A. J. Banday, B. D. Wandelt, F. K. Hansen, M. Reinecke and
+            M. Bartelmann (2005), HEALPix: a framework for high-resolution discretization and fast analysis
+            of data distributed on the sphere, The Astrophysical Journal 622, 759-771,
+            <a href="https://doi.org/10.1086/427976">doi:10.1086/427976</a>.</li>
+          <li>The projection: M. R. Calabretta and B. F. Roukema (2007), Mapping on the HEALPix grid,
+            Monthly Notices of the Royal Astronomical Society 381, 865-872,
+            <a href="https://doi.org/10.1111/j.1365-2966.2007.12297.x">doi:10.1111/j.1365-2966.2007.12297.x</a>.</li>
+          <li>rHEALPix: R. G. Gibb, A. Raichev and M. Speth (2016), The rHEALPix discrete global grid
+            system, Manaaki Whenua Landcare Research
+            (<a href="https://datastore.landcareresearch.co.nz/dataset/rhealpix-discrete-global-grid-system">report</a>).</li>
+          <li>RING index arithmetic follows healpix_base in the HEALPix C++ library.</li>
+        </ul>
+      </details>
+    </section>
+
+    <section class="share">
+      <button id="copy-link" type="button">Copy link</button>
+      <button id="copy-embed" type="button">Copy embed code</button>
+      <a href="https://github.com/hypertidy/playproj">Source and contributing</a>
+    </section>
+  </aside>
+</div>
+</body>
+</html>

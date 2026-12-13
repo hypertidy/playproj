@@ -365,6 +365,32 @@ against h3-js in `test/check-icosa.mjs`. Hash keys: `res` (0 to 3), `t`
 (unfold, 0 globe, 0.5 icosahedron, 1 net), `cell` (an H3 index), `grid`,
 `kids`, `coast`, `col` (`base`, `digit`, `none`), `bm`, `cam`.
 
+## HEALPix
+
+`healpix.html` shows [HEALPix](https://healpix.sourceforge.io/) (Gorski et al.
+2005): 12 base pixels split in four at every order, 12 x 4^k pixels of exactly
+equal area with their centres on 4 Nside - 1 rings of latitude. "Fold" moves
+the globe out to Lambert's cylindrical equal-area cylinder (the band between
++-41.81 degrees), with the polar caps standing up as triangles (interrupted
+Collignon), and unrolls it into the HEALPix projection (Calabretta and Roukema
+2007), where every pixel is a diamond with straight edges. Colour by NESTED or
+RING index and tick "Index path" to see the Z-order curve in each base pixel
+against the rings. A second canvas lays the plane out as PROJ's `healpix` or
+`rhealpix` (pick the polar squares).
+
+Click the globe or the flat map for a pixel: NESTED and RING index, base
+pixel, column and row, ring number, centre, parent and children, the healpy,
+astropy-healpix and PROJ calls that give the same numbers, and GeoJSON. The
+Software and Credits panels list HEALPix libraries (HEALPix C++, healpy,
+astropy-healpix, cdshealpix, healpix-geo, xdggs), PROJ's two projections and
+what GDAL does (through PROJ only; no driver). `src/core/healpix.js` holds the
+projection (sphere and ellipsoid), rHEALPix, and NESTED/RING arithmetic on the
+plane, checked against healpy and PROJ in `test/check-healpix.mjs` (fixture from
+`test/make-healpix-fixture.py`). Hash keys: `k` (order 0 to 7), `t` (fold, 0
+globe, 0.5 cylinder, 1 flat), `col` (`nest`, `ring`, `rings`, `face`, `none`),
+`path`, `lab`, `grid`, `coast`, `zone`, `px` (order/NESTED index), `lay`
+(`healpix`, `rhealpix`), `ns`, `ss`, `bm`, `cam`.
+
 ## MGRS and Sentinel-2
 
 `sentinel.html` shows UTM as one transverse Mercator cylinder laid on its
@@ -1740,6 +1766,7 @@ peel.html, js/peel.js                  peeling the orange: gores and the spiral 
 catastrophes.html, js/catastrophes.js  map catastrophes page
 cells.html, js/cells.js                s2 cells page
 h3.html, js/h3.js                      H3 hexagons on the icosahedron
+healpix.html, js/healpix.js            HEALPix: equal-area pixels, the projection, NESTED and RING
 grids.html, js/grids-page.js           model grids page
 indexspace.html, js/indexspace.js      index space page
 structure.html, js/structure-page.js   tiles and overviews page
@@ -1815,6 +1842,7 @@ src/core/cellexport.js            GeoTIFF of one cell, tile or lobe in its own C
 src/core/mishaps.js               catastrophe steps, vertex-by-vertex and spherical drawing
 src/core/s2.js                    S2 faces, cell ids and tokens, from s2geometry
 src/core/icosa.js                 icosahedron from 12 vertices, gnomonic face frames, strip net hinges
+src/core/healpix.js               HEALPix projection, rHEALPix, NESTED/RING pixel arithmetic on the plane
 src/core/roms.js                  ROMS s-coordinate, synthetic grids and data, Zarr grid reader
 src/core/regular.js               which CRS makes a lon/lat array regular; example grids; geos scan angles
 src/core/structure.js             grid, tile and file structure of COG, Zarr, WMTS, ArcGIS, XYZ and specs
