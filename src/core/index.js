@@ -26,6 +26,7 @@ export * as regular from "./regular.js";
 export * as storecrs from "./storecrs.js";
 export * as s2 from "./s2.js";
 export * as icosa from "./icosa.js";
+export * as healpix from "./healpix.js";
 export * as l3bin from "./l3bin.js";
 export * as mgrs from "./mgrs.js";
 export * as gridref from "./gridref.js";
