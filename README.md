@@ -382,7 +382,8 @@ Click the globe or the flat map for a pixel: NESTED and RING index, base
 pixel, column and row, ring number, centre, parent and children, the healpy,
 astropy-healpix and PROJ calls that give the same numbers, and GeoJSON. The
 Software and Credits panels list HEALPix libraries (HEALPix C++, healpy,
-astropy-healpix, cdshealpix, healpix-geo, xdggs), PROJ's two projections and
+astropy-healpix, cdshealpix, healpix-geo, xdggs; in R rcosmo, the old
+rhealpix, and sf/terra/gdalraster through PROJ), PROJ's two projections and
 what GDAL does (through PROJ only; no driver). `src/core/healpix.js` holds the
 projection (sphere and ellipsoid), rHEALPix, and NESTED/RING arithmetic on the
 plane, checked against healpy and PROJ in `test/check-healpix.mjs` (fixture from

@@ -421,6 +421,7 @@ function updatePanel(pk) {
     `# healpy\nhp.ang2pix(${nsk}, ${l}, ${b}, nest=True, lonlat=True)   # ${pk.p}\n` +
     `hp.nest2ring(${nsk}, ${pk.p})   # ${pk.ring}\n` +
     `# astropy-healpix\nHEALPix(nside=${nsk}, order="nested").lonlat_to_healpix(${l} * u.deg, ${b} * u.deg)   # ${pk.p}\n` +
+    `# rcosmo (R; indexes start at 1)\nrcosmo::nest2ring(${nsk}, ${pk.p + 1})   # ${pk.ring + 1}\n` +
     `# PROJ: the centre on the plane (unit sphere)\necho ${l} ${b} | proj +proj=healpix +R=1   # ${x.toFixed(6)} ${y.toFixed(6)}`;
 }
 

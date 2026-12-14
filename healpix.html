@@ -154,6 +154,19 @@
             cdshealpix, with cells on reference ellipsoids such as WGS84 (GRID4EARTH).</li>
           <li><a href="https://xdggs.readthedocs.io/en/latest/tutorials/healpix.html">xdggs</a>: an
             xarray extension for data indexed by discrete global grid cells, HEALPix among them.</li>
+          <li>In R, <a href="https://CRAN.R-project.org/package=rcosmo">rcosmo</a> (on CRAN; Fryer, Li and
+            Olenko, <a href="https://doi.org/10.32614/RJ-2020-012">The R Journal 2020</a>): HEALPix with
+            Rcpp: nest and ring conversion, pixel centres, parents, children and neighbours, windows
+            (discs and polygons), HPDataFrame for any data on the sphere, FITS maps, rgl plots, and
+            spherical statistics. Its indexes start at 1, R style. It places points by the nearest
+            pixel centre (nestSearch), which is not always the pixel that contains the point: for random
+            points about 9% land in a neighbour's pixel (checked with healpy at Nside 4 and 64).</li>
+          <li>Also in R: <a href="https://github.com/r-forge/rhealpix">rhealpix</a> (Maurizio Tomasi,
+            R-Forge, 2011), an early pure-R HEALPix, never on CRAN and not the rHEALPix grid. sf, terra
+            and gdalraster hand a CRS string to PROJ, so they reach the projection (for example
+            <code>terra::project(r, "+proj=healpix +ellps=WGS84")</code>), not the pixel indexes.
+            dggridR, a5R and hexify cover other grids, not HEALPix. DGGAL (Ecere) has HEALPix and
+            rHEALPix, but no R binding.</li>
           <li><a href="https://proj.org/en/stable/operations/projections/healpix.html">PROJ
             +proj=healpix</a> (sphere and ellipsoid; +rot_xy since PROJ 6.3) and
             <a href="https://proj.org/en/stable/operations/projections/rhealpix.html">+proj=rhealpix</a>
@@ -191,6 +204,9 @@
             system, Manaaki Whenua Landcare Research
             (<a href="https://datastore.landcareresearch.co.nz/dataset/rhealpix-discrete-global-grid-system">report</a>).</li>
           <li>RING index arithmetic follows healpix_base in the HEALPix C++ library.</li>
+          <li>rcosmo: D. Fryer, M. Li and A. Olenko (2020), rcosmo: R package for analysis of spherical,
+            HEALPix and cosmological data, The R Journal 12(1), 206-225,
+            <a href="https://doi.org/10.32614/RJ-2020-012">doi:10.32614/RJ-2020-012</a>.</li>
         </ul>
       </details>
     </section>
