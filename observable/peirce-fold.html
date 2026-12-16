@@ -1,0 +1,182 @@
+<!doctype html>
+<notebook theme="light-dark(cotton, slate)">
+  <title>Peirce's fold</title>
+  <script type="text/markdown">
+    # Peirce's fold
+
+    Peirce's quincuncial map (1879) puts the northern hemisphere in a square and the southern
+    hemisphere in its four corners. Each corner is a mirror image of a quarter of the hemisphere,
+    reflected across one side of the square. Turn each corner 180&deg; back about its side and the
+    map closes into a two-sided square, a pillow, with the printed side out. Blow the pillow up and
+    you have the globe. Guyou (1887) used the same square centred on the equator, with the other
+    hemisphere beside it.
+
+    The geometry comes from [playproj](https://github.com/hypertidy/playproj)'s
+    `src/core/squares.js`, which follows PROJ's `peirce_q` and `guyou` and is checked against
+    PROJ 9.8. It is imported directly from GitHub at a fixed commit. The 3D page is
+    [Peirce's fold](https://hypertidy.github.io/playproj/squares.html), and this notebook started
+    from Torben Jansen's [Peirce unfolded](https://observablehq.com/@toja/peirce-unfolded).
+  </script>
+  <script type="module" pinned>
+    import * as S from "https://cdn.jsdelivr.net/gh/hypertidy/playproj@f1cfdbb5c4fda7beed050b23fef4bf6efde86e11/src/core/squares.js";
+    import * as topojson from "npm:topojson-client";
+  </script>
+  <script type="module">
+    const t = view(Inputs.range([0, 2], {label: "fold: map, pillow, globe", step: 0.01, value: 0.6}));
+  </script>
+  <script type="module">
+    const layout = view(Inputs.radio(new Map([["Quincunx (Peirce)", "quincunx"], ["Side by side (Guyou)", "pair"]]), {label: "the other hemisphere", value: "quincunx"}));
+  </script>
+  <script type="module">
+    const centre = view(Inputs.form({
+      lon: Inputs.range([-180, 180], {label: "centre longitude", step: 1, value: 0}),
+      lat: Inputs.range([-90, 90], {label: "centre latitude", step: 1, value: 90}),
+      turn: Inputs.range([-180, 180], {label: "turn", step: 1, value: 0})
+    }));
+  </script>
+  <script type="module">
+    const look = view(Inputs.form({
+      yaw: Inputs.range([-180, 180], {label: "view yaw", step: 1, value: 25}),
+      pitch: Inputs.range([-89, 89], {label: "view pitch", step: 1, value: 35})
+    }));
+  </script>
+  <script type="module" hidden>
+    // land outlines and a 30 degree graticule, as lon/lat polylines
+    const world = await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/land-110m.json").then((r) => r.json());
+    const coast = topojson.mesh(world, world.objects.land).coordinates;
+    const graticule = [];
+    for (let lon = -180; lon < 180; lon += 30) graticule.push(d3.range(-90, 90.01, 1).map((lat) => [lon, lat]));
+    for (let lat = -60; lat <= 60; lat += 30) graticule.push(d3.range(-180, 180.01, 1).map((lon) => [lon, lat]));
+  </script>
+  <script type="module" hidden>
+    // Every polyline cut where it changes piece (the cuts) and carried
+    // through the fold: each point keeps its square point, piece and frame
+    // vector, so it can be placed anywhere between the map and the globe.
+    const fr = S.frame(centre.lon, centre.lat, centre.turn);
+    function pieces(lines) {
+      const out = [];
+      for (const line of lines) {
+        let run = [];
+        for (const [lon, lat] of line) {
+          const p = S.project(lon, lat, {layout, square: false, fr});
+          if (run.length && run[run.length - 1].piece !== p.piece) { if (run.length > 1) out.push(run); run = []; }
+          run.push(p);
+        }
+        if (run.length > 1) out.push(run);
+      }
+      return out;
+    }
+    const model = {coast: pieces(coast), graticule: pieces(graticule), pl: S.placement(layout, true)};
+  </script>
+  <script type="module" hidden>
+    // an orthographic view, y up, the eye in direction d
+    function camera(yaw, pitch) {
+      const r = Math.PI / 180, d = [Math.cos(pitch * r) * Math.sin(yaw * r), Math.sin(pitch * r), Math.cos(pitch * r) * Math.cos(yaw * r)];
+      const f = d.map((v) => -v), u = [0, 1, 0];
+      const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      const norm = (a) => { const l = Math.hypot(...a); return a.map((v) => v / l); };
+      const right = norm(cross(f, u)), up = cross(right, f);
+      const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      return (p) => [dot(p, right), dot(p, up), dot(p, d)];
+    }
+    // draw polylines of 3D points, fitted to the canvas, faded with depth
+    function draw3d(layers, cam, {height = 480, extent = 4.2} = {}) {
+      const ctx = document.createElement("canvas").getContext("2d");
+      const dpr = devicePixelRatio;
+      ctx.canvas.width = width * dpr; ctx.canvas.height = height * dpr; ctx.canvas.style.width = `${width}px`;
+      ctx.scale(dpr, dpr);
+      const s = Math.min(width, height) / (2 * extent);
+      ctx.lineCap = "round";
+      for (const {lines, color, lineWidth} of layers) {
+        ctx.strokeStyle = color; ctx.lineWidth = lineWidth;
+        for (const line of lines) {
+          const q = line.map(cam);
+          for (let i = 1; i < q.length; i++) {
+            ctx.globalAlpha = 0.25 + 0.75 * Math.max(0, Math.min(1, ((q[i][2] + q[i - 1][2]) / 2 + extent) / (2 * extent)));
+            ctx.beginPath();
+            ctx.moveTo(width / 2 + s * q[i - 1][0], height / 2 - s * q[i - 1][1]);
+            ctx.lineTo(width / 2 + s * q[i][0], height / 2 - s * q[i][1]);
+            ctx.stroke();
+          }
+        }
+      }
+      return ctx.canvas;
+    }
+  </script>
+  <script type="text/markdown">
+    ## The fold
+
+    From 0 to 1 the far pieces turn about their hinges, the square's edges, and close into the
+    pillow. From 1 to 2 the pillow inflates into a sphere with the same area as its two sides,
+    radius 2K / &radic;(2&pi;) = 1.479, where K = K(&frac12;) = 1.854 is the square's half side.
+  </script>
+  <script type="module">
+    {
+      const foldT = Math.min(1, t), inflate = Math.max(0, t - 1);
+      const shift = layout === "pair" ? -S.K * (1 - foldT) : 0, rot = layout === "pair" ? 0 : Math.PI / 4;
+      const place = (p) => {
+        const q = S.fold(p.sq, p.piece, p.f, foldT, inflate, {gap: 0.02});
+        const c = Math.cos(rot), s = Math.sin(rot);
+        return [c * q[0] - s * q[1] + shift, s * q[0] + c * q[1], q[2]];
+      };
+      const cam = camera(look.yaw, look.pitch);
+      const tint = (lines, front) => lines.filter((l) => (l[0].piece === "f") === front).map((l) => l.map(place));
+      display(draw3d([
+        {lines: tint(model.graticule, true), color: "#9aa7b8", lineWidth: 0.6},
+        {lines: tint(model.graticule, false), color: "#c9a27a", lineWidth: 0.6},
+        {lines: tint(model.coast, true), color: "#1f5fa8", lineWidth: 1.2},
+        {lines: tint(model.coast, false), color: "#b4582a", lineWidth: 1.2}
+      ], cam, {extent: layout === "pair" ? 4.4 : 3.6}));
+    }
+  </script>
+  <script type="text/markdown">
+    Blue is the near hemisphere, the square. Orange is the far hemisphere, in the corners.
+  </script>
+  <script type="text/markdown">
+    ## The flat map tiles the plane
+
+    In the quincunx each outer edge is a single cut meridian, folded at its middle. The next copy
+    is therefore the map turned half round about that middle point. In the pair the left and right
+    edges are the same arc of the equator, so the copies repeat across, and the rows above and
+    below are turned half round. The map is the middle copy, outlined.
+  </script>
+  <script type="module">
+    {
+      const height = 520, ctx = document.createElement("canvas").getContext("2d"), dpr = devicePixelRatio;
+      ctx.canvas.width = width * dpr; ctx.canvas.height = height * dpr; ctx.canvas.style.width = `${width}px`;
+      ctx.scale(dpr, dpr);
+      const pl = S.placement(layout, true), half = layout === "pair" ? 2 * S.K : Math.SQRT2 * S.K;
+      const s = Math.min(width, height) / (2 * 1.9 * half);
+      const X = (p) => width / 2 + s * p[0], Y = (p) => height / 2 - s * p[1];
+      for (const tile of S.tiles(layout, 3)) {
+        const mid = tile.i === 0 && tile.j === 0;
+        for (const [lines, color, lw] of [[model.graticule, "#9aa7b8", 0.5], [model.coast, mid ? "#1f5fa8" : "#7d97b8", mid ? 1.2 : 0.8]]) {
+          ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.beginPath();
+          for (const line of lines) line.forEach((p, i) => {
+            const q = S.place2(pl, S.tilePoint(tile, p.flat));
+            i ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q));
+          });
+          ctx.stroke();
+        }
+      }
+      // the map itself
+      const corners = layout === "pair" ? [[-S.K, -S.K], [3 * S.K, -S.K], [3 * S.K, S.K], [-S.K, S.K]] : [[0, -2 * S.K], [2 * S.K, 0], [0, 2 * S.K], [-2 * S.K, 0]];
+      ctx.strokeStyle = "#d9480f"; ctx.lineWidth = 2; ctx.beginPath();
+      corners.forEach((c, i) => { const q = S.place2(pl, c); i ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q)); });
+      ctx.closePath(); ctx.stroke();
+      display(ctx.canvas);
+    }
+  </script>
+  <script type="text/markdown">
+    ## Checked against PROJ
+
+    With the centre on the north pole these are PROJ's `+proj=peirce_q` (`shape=square` here,
+    turned 45&deg;; `diamond` unturned; `horizontal` for the pair) with `+lon_0` = centre longitude
+    plus turn. Centred on (0, 0) with no turn, the near square is `+proj=guyou`. Anywhere else PROJ
+    needs `+proj=ob_tran` first. playproj's `test/check-squares.mjs` holds these to 7e-13 sphere
+    radii against PROJ 9.8.1.
+  </script>
+  <script type="module">
+    S.projString({layout, square: true, clon: centre.lon, clat: centre.lat, turn: centre.turn}) ?? "no PROJ string for this centre (rotate first with ob_tran)"
+  </script>
+</notebook>
