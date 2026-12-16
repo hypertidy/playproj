@@ -128,6 +128,26 @@ GDAL reads. Hash keys: `t` (unfold, 0 to 1), `lat`, `lon`, `azi` (the
 centre and azimuth), `net` (0 hides the square grid), `links`, plus the
 shared ones below.
 
+## Peirce's fold
+
+`squares.html` folds Peirce's quincuncial map up into the globe. One conformal
+map takes a hemisphere to a square (elliptic integral, k^2 = 1/2); Peirce
+(1879) centred it on the north pole with the southern hemisphere mirrored into
+the four corners, Guyou (1887) centred it on the equator with the other
+hemisphere beside it. The fold turns each far piece 180 degrees about its
+hinge (an edge of the square) so the map closes into a two-sided square, a
+pillow, then blows the pillow up into the sphere of the same area. The flat
+side shows how the map tiles the plane. Any centre and turn, and
+GEBCO/Esri skins. Prompted by Torben Jansen's Observable notebook "Peirce
+unfolded" (2026).
+
+`src/core/squares.js` follows PROJ's `peirce_q` and `guyou` (adams.cpp, MIT),
+checked against PROJ 9.8 in `test/check-squares.mjs` (fixture from
+`test/make-squares-fixture.py`), with the fold's ends, conformality across
+the hinges and the tiling's seams. Hash keys: `layout` (`quincunx`, `pair`),
+`clon`, `clat`, `turn`, `square`, `t` (0 flat, 1 pillow, 2 globe), `tile`,
+`cuts`, `skin`, `spin`, `cam`.
+
 ## Distortion (Tissot's indicatrix)
 
 `tissot.html` puts equal small circles on a globe and shows what a projection
@@ -1762,6 +1782,7 @@ guide.html                             Guide: a reading path through the pages
 cones.html, js/cones.js                cones and cylinders page
 sight.html, js/sight.js                Sight and shade: a viewshed in gnomonic wedges, out to the sun
 spilhaus.html, js/spilhaus.js          Spilhaus page
+squares.html, js/squares.js            Peirce's fold: the quincunx folded into the globe
 globals.html, js/globals.js            globals and interrupteds page
 peel.html, js/peel.js                  peeling the orange: gores and the spiral peel
 catastrophes.html, js/catastrophes.js  map catastrophes page

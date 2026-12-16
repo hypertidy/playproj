@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>playproj: Peirce's fold</title>
+<meta name="description" content="Peirce's quincuncial map folded up into a square pillow and blown up into the globe, and back: the hemisphere in a square (Peirce, Guyou), its four corners, and how it tiles the plane. Checked against PROJ.">
+<link rel="stylesheet" href="css/app.css">
+<script src="js/mobile.js" defer></script>
+<script type="importmap">
+{
+  "imports": {
+    "earcut": "https://cdn.jsdelivr.net/npm/earcut@3.0.2/src/earcut.js",
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module" src="js/squares.js"></script>
+</head>
+<body>
+<div id="app">
+  <main id="stage" class="split peel squares">
+    <div class="half">
+      <div id="three"></div>
+      <span class="half-label" id="scene-label"></span>
+    </div>
+    <div class="half">
+      <div id="flat" class="flat" aria-label="The flat map"></div>
+      <span class="half-label" id="flat-label"></span>
+    </div>
+    <a id="open-full" class="open-full" href="./squares.html" target="_blank" rel="noopener" hidden>Open in playproj</a>
+    <p id="credit" class="credit"></p>
+  </main>
+
+  <aside id="panel">
+    <header>
+      <h1>playproj</h1>
+      <nav class="pages"><span class="group"><a href="./guide.html">Guide</a></span><span class="group"><a href="./">Perspective</a><a href="./cones.html">Cones and cylinders</a><a href="./sight.html">Sight and shade</a></span><span class="group"><a href="./spilhaus.html">Spilhaus</a><a href="./squares.html" aria-current="page">Peirce's fold</a><a href="./globals.html">Globals and interrupteds</a><a href="./peel.html">Peeling the orange</a><a href="./tissot.html">Distortion</a><a href="./chile.html">Which grid for Chile?</a><a href="./insets.html">Insets</a><a href="./australia.html">Australia, faceted</a></span><span class="group"><a href="./ellipsoid.html">Ellipsoid</a><a href="./geoid.html">Geoid</a><a href="./ortho.html">Orthorectification</a></span><span class="group"><a href="./cells.html">s2 cells</a><a href="./h3.html">H3 hexagons</a><a href="./healpix.html">HEALPix</a><a href="./bins.html">L3 bins</a><a href="./grids.html">Model grids</a><a href="./indexspace.html">Index space</a><a href="./sentinel.html">MGRS and Sentinel-2</a><a href="./gridref.html">Grid references</a><a href="./aatgrid.html">AAT grid</a><a href="./structure.html">Tiles and overviews</a><a href="./rectilinear.html">Rectilinear chunks</a><a href="./store.html">Icechunk and Zarr</a><a href="./rasterize.html">Rasterize</a><a href="./affine.html">Affine</a><a href="./regular.html">Regular in what?</a><a href="./hull.html">Convex hull</a></span><span class="group"><a href="./catastrophes.html">Catastrophes</a><a href="./texture.html">Texture mapping</a><a href="./penguin.html">Penguin datum</a><a href="./example.html">For example</a></span><span class="group"><a href="./homage.html">Homage</a><a href="./vicgrid.html">VicGrid</a></span><span class="group"><a href="./nuyina.html">Nuyina</a><a href="./rhumb.html">Rhumb lines</a><a href="./coastlen.html">Coastline length</a><a href="./frame.html">Frame</a><a href="./fourd.html">Time and depth</a><a href="./cutaway.html">Cutaway</a><a href="./voxels.html">Voxels</a><a href="./story.html">Story</a><a href="./paper.html">Paper relief</a><a href="./navigate.html">Navigation</a></span></nav>
+    </header>
+
+    <section class="embed-keep">
+      <label class="row" for="preset"><span>Map</span></label>
+      <select id="preset" class="wide" aria-label="A map to start from">
+        <option value="peirce">Peirce 1879: north pole in the middle</option>
+        <option value="peirce70">Peirce, turned as he drew it (lon_0 = -70)</option>
+        <option value="guyou">Guyou 1887: the equator in the middle</option>
+        <option value="south">South pole in the middle</option>
+        <option value="custom" disabled>Your own centre</option>
+      </select>
+      <label class="row" for="layout"><span>The other hemisphere</span></label>
+      <select id="layout" class="wide" aria-label="Where the other hemisphere goes"></select>
+      <label class="row" for="t"><span>Fold</span><output id="t-out"></output></label>
+      <input id="t" type="range" min="0" max="2" step="0.005" aria-label="From the flat map, folded into a square, then blown up into the globe">
+      <div class="scale"><span>map</span><span>pillow</span><span>globe</span></div>
+      <div class="buttons">
+        <button id="play" type="button">Fold</button>
+        <button id="reset-view" type="button">Reset view</button>
+      </div>
+    </section>
+
+    <section>
+      <table id="out" class="readout"></table>
+    </section>
+
+    <section>
+      <label class="row" for="clat"><span>Centre latitude</span><output id="clat-out"></output></label>
+      <input id="clat" type="range" min="-90" max="90" step="1" aria-label="Latitude of the hemisphere's centre">
+      <label class="row" for="clon"><span>Centre longitude</span><output id="clon-out"></output></label>
+      <input id="clon" type="range" min="-180" max="180" step="1" aria-label="Longitude of the hemisphere's centre">
+      <label class="row" for="turn"><span>Turn the square</span><output id="turn-out"></output></label>
+      <input id="turn" type="range" min="-180" max="180" step="1" aria-label="Turn the square about its centre">
+      <div class="toggles">
+        <label id="square-row"><input id="square" type="checkbox"> Square (corners out)</label>
+        <label><input id="tile" type="checkbox"> Tile the plane</label>
+        <label><input id="cuts" type="checkbox"> Hinges and cuts</label>
+        <label><input id="spin" type="checkbox"> Spin</label>
+      </div>
+      <label class="row" for="skin"><span>Skin</span></label>
+      <select id="skin" class="wide">
+        <option value="earth">Earth (Natural Earth land)</option>
+        <option value="gebco">GEBCO 2026 elevation</option>
+        <option value="esri">Esri World Imagery</option>
+      </select>
+      <p id="bm-status" class="status" role="status"></p>
+    </section>
+
+    <section class="about">
+      <details open>
+        <summary>A hemisphere in a square</summary>
+        <p>There is a map of a hemisphere onto a square that keeps every angle (it is
+          <b>conformal</b>) everywhere but the square's four corners. Its centre is the hemisphere's
+          centre, its edges are the hemisphere's rim, and the corners are four points of the rim a
+          quarter turn apart. It is worked with the elliptic integral of the first kind with
+          k&sup2; = &frac12;: the square's half side is K(&frac12;) = 1.854 radii.</p>
+        <p>Charles Sanders Peirce (1879) centred it on the north pole, so the equator is the square,
+          and put the southern hemisphere in the four corners around it: each quarter of it a
+          triangle, the mirror image of its quarter across one side of the square. The whole is a
+          bigger square turned 45&deg;, the <b>quincunx</b> (five, as the dots on a die: a square in
+          the middle and four corners). Mirroring across a straight edge keeps a conformal map
+          conformal (Schwarz's reflection principle), so the map is conformal right across the
+          equator; only the four corners of the inner square and the four of the outer one break
+          angles. Guyou (1887) centred the same square on the equator, with the other hemisphere
+          beside it in a second square.</p>
+        <p>The scale grows away from the centre: 1.27 times at 60&deg; out and &radic;2 = 1.41 times
+          at the middle of an edge (areas 1.6 and 2 times). In the quincunx the far hemisphere's centre is
+          all four outer corners at once, where angles break; in the pair it is the middle of the
+          second square, as true as the first. The readout works these out for the centre you
+          choose.</p>
+      </details>
+      <details open>
+        <summary>The fold</summary>
+        <p>Every point of the sphere first lands in the inner square, the far hemisphere as a mirror
+          image under the near one. Each layout then turns the far pieces out across their hinges
+          (yellow), edges of the square. Run that backwards and the map folds up: each corner
+          triangle turns 180&deg; about its side of the square, the printed side ending outward,
+          and the flat map closes into a two-sided square, a pillow, with the near hemisphere on top
+          and the far one underneath. Blow the pillow up and it is the globe. The cuts (red) are the
+          meridians that come apart; on the globe they close up again.</p>
+        <p>The flat map tiles the plane. In the quincunx each outer edge is one cut meridian folded
+          at its middle, so the next copy is the map turned half round about that middle; in the
+          pair, the left and right edges are the same arc of the equator, and the copies above and
+          below are turned half round. Tick <i>Tile the plane</i> to see the copies meet.</p>
+        <p>Torben Jansen's Observable notebook <a href="https://observablehq.com/@toja/peirce-unfolded">Peirce
+          unfolded</a> (December 2026), a globe unfolding into the quincunx, is where this page
+          started, and his <a href="https://observablehq.com/@toja/guyou-peirce-adams-spilhaus">Guyou,
+          Peirce, Adams, Spilhaus</a> works all four maps from one conformal square. Adams' world in a
+          square, and Spilhaus' ocean map built on it, are on the <a href="./spilhaus.html">Spilhaus</a>
+          page.</p>
+      </details>
+      <details>
+        <summary>How it works</summary>
+        <p>The square follows PROJ's <code>adams.cpp</code> (<code>peirce_q</code> and
+          <code>guyou</code>; MIT licence), including its Chebyshev series for the elliptic integral.
+          <code>test/check-squares.mjs</code> checks it against PROJ 9.8 (<code>peirce_q</code> with
+          <code>shape=square</code>, <code>diamond</code> and <code>horizontal</code>, and
+          <code>guyou</code>), and checks the fold's ends, the pillow and the sphere, conformality
+          across the hinges, and that the copies of the tiling meet seam to seam.</p>
+        <p>Any centre: the sphere is turned so the centre is at the pole, then turned about it by
+          <i>Turn the square</i>. Centred on a pole, that is PROJ's <code>+lon_0</code>; elsewhere PROJ
+          needs <code>+proj=ob_tran</code> first. Each piece is a grid in the turned frame's longitude
+          and latitude, and each vertex is moved from the flat map (fold 0) to the pillow (fold 1),
+          turning about its hinge, then straight to the sphere of the same area as the pillow's two
+          sides (radius 1.479). The skin is looked up per pixel from the point's place on the globe,
+          so any centre and the antimeridian need no care in the mesh.</p>
+        <p>Hash keys: <code>layout</code> (<code>quincunx</code>, <code>pair</code>), <code>clon</code>,
+          <code>clat</code>, <code>turn</code>, <code>square</code>, <code>t</code> (0 flat, 1 pillow, 2
+          globe), <code>tile</code>, <code>cuts</code>, <code>skin</code>, <code>spin</code>,
+          <code>cam</code>.</p>
+        <ul class="credits">
+          <li>Peirce, C. S. (1879) A quincuncial projection of the sphere, <i>American Journal of
+            Mathematics</i> 2(4), 394-396.</li>
+          <li>Guyou, E. (1887) Nouveau syst&egrave;me de projection de la sph&egrave;re,
+            <i>Annales hydrographiques</i>.</li>
+          <li><a href="https://proj.org/">PROJ</a> <code>src/projections/adams.cpp</code> (Gerald
+            Evenden, Kristian Evers; Peirce shapes by Toby C. Wilkinson; Javier Jimenez Shaw), MIT
+            licence.</li>
+          <li>Torben Jansen, <a href="https://observablehq.com/@toja/peirce-unfolded">Peirce unfolded</a>
+            and <a href="https://observablehq.com/@toja/guyou-peirce-adams-spilhaus">Guyou, Peirce,
+            Adams, Spilhaus</a>, Observable (2026).</li>
+          <li>Tarini, M. (2012) Cylindrical and toroidal parameterizations without vertex seams,
+            <i>Journal of Graphics Tools</i> 16(3) (the seamless longitude lookup).</li>
+          <li>Coastlines and land from <a href="https://www.naturalearthdata.com/">Natural Earth</a>.</li>
+        </ul>
+      </details>
+    </section>
+
+    <section class="share">
+      <button id="copy-link" type="button">Copy link</button>
+      <button id="copy-embed" type="button">Copy embed code</button>
+      <a href="https://github.com/hypertidy/playproj">Source and contributing</a>
+    </section>
+  </aside>
+</div>
+</body>
+</html>
