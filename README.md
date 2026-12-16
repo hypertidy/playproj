@@ -148,6 +148,13 @@ the hinges and the tiling's seams. Hash keys: `layout` (`quincunx`, `pair`),
 `clon`, `clat`, `turn`, `square`, `t` (0 flat, 1 pillow, 2 globe), `tile`,
 `cuts`, `skin`, `spin`, `cam`.
 
+
+## Observable notebooks
+
+`observable/` has notebooks in Observable's open format (Notebook Kit) that
+import playproj's core modules from GitHub through jsDelivr, pinned to a
+commit: Peirce's fold (`squares.js`), the icosahedron net (`icosa.js`) and
+peeling the orange (`peel.js`). See `observable/README.md`.
 ## Distortion (Tissot's indicatrix)
 
 `tissot.html` puts equal small circles on a globe and shows what a projection

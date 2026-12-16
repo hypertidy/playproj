@@ -1,0 +1,137 @@
+<!doctype html>
+<notebook theme="light-dark(cotton, slate)">
+  <title>The icosahedron, folded and unfolded</title>
+  <script type="text/markdown">
+    # The icosahedron, folded and unfolded
+
+    Twenty triangles carry many of the global grids (H3, ISEA, DGGRID) and Fuller's Dymaxion map.
+    Here the globe is first pushed out onto the icosahedron, each point along its own ray from the
+    centre. That is the gnomonic projection onto each face. The faces then open about their
+    shared edges into the classic strip net: five faces round the top vertex, a band of ten, and
+    five round the bottom.
+
+    The geometry comes from [playproj](https://github.com/hypertidy/playproj)'s
+    `src/core/icosa.js` (faces from any 12 vertices, gnomonic frames, hinges and a placer that
+    opens them), imported directly from GitHub at a fixed commit. The playproj
+    [H3 hexagons](https://hypertidy.github.io/playproj/h3.html) page uses the same code with H3's
+    own icosahedron, and checks it against h3-js.
+  </script>
+  <script type="module" pinned>
+    import * as ico from "https://cdn.jsdelivr.net/gh/hypertidy/playproj@f1cfdbb5c4fda7beed050b23fef4bf6efde86e11/src/core/icosa.js";
+    import * as topojson from "npm:topojson-client";
+  </script>
+  <script type="module">
+    const t = view(Inputs.range([0, 2], {label: "globe, icosahedron, net", step: 0.01, value: 1.6}));
+  </script>
+  <script type="module">
+    const look = view(Inputs.form({
+      yaw: Inputs.range([-180, 180], {label: "view yaw", step: 1, value: 20}),
+      pitch: Inputs.range([-89, 89], {label: "view pitch", step: 1, value: 25})
+    }));
+  </script>
+  <script type="text/markdown">
+    ## Twelve vertices
+
+    These are the two poles and two rings of five at latitude &plusmn;atan(&frac12;) =
+    &plusmn;26.57&deg;, the lower ring turned 36&deg;. Swap in H3's twelve pentagon centres, or
+    Fuller's, and the rest is the same.
+  </script>
+  <script type="module" pinned>
+    const verts = [[0, 90], [0, -90]];
+    const ring = Math.atan(0.5) * 180 / Math.PI;
+    for (let k = 0; k < 5; k++) verts.push([-180 + 72 * k, ring], [-144 + 72 * k, -ring]);
+    const I = ico.icosahedron(verts);
+    const net = ico.stripNet(I);
+    const hinge = ico.hinges(I, net.parent);
+    const placers = I.faces.map((_, f) => ico.placer(I, net.parent, hinge, f));
+  </script>
+  <script type="module" hidden>
+    // land outlines, each cut where it crosses from one face to the next and
+    // kept as points in that face's own plane
+    const world = await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/land-110m.json").then((r) => r.json());
+    const toXYZ = ([lon, lat]) => { const r = Math.PI / 180, c = Math.cos(lat * r); return [c * Math.cos(lon * r), c * Math.sin(lon * r), Math.sin(lat * r)]; };
+    const coast = [];
+    for (const line of topojson.mesh(world, world.objects.land).coordinates) {
+      let run = null;
+      for (const ll of line) {
+        const p = toXYZ(ll), f = ico.faceOf(I, p), xy = ico.toPlane(I, f, p);
+        if (!run || run.f !== f) { if (run && run.pts.length > 1) coast.push(run); run = {f, pts: []}; }
+        run.pts.push(xy);
+      }
+      if (run && run.pts.length > 1) coast.push(run);
+    }
+    // each face's edge, densified so it can bend into an arc on the globe
+    const edges = I.faces.map((_, f) => {
+      const c = ico.corners(I, f), pts = [];
+      for (let k = 0; k < 3; k++) for (let s = 0; s < 16; s++) {
+        const a = c[k], b = c[(k + 1) % 3], u = s / 16;
+        pts.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]);
+      }
+      pts.push(c[0]);
+      return pts;
+    });
+  </script>
+  <script type="module" hidden>
+    // A point (x, y) of face f at stage t: 0 to 1 from the sphere out to the
+    // face (radially), 1 to 2 the faces opening about their hinges.
+    function where(f, x, y) {
+      const open = Math.max(0, t - 1), out = Math.min(1, t);
+      const p = placers[f](x, y, open);
+      if (out >= 1) return p;
+      const F = I.faces[f], q = [F.c[0] + x * F.e1[0] + y * F.e2[0], F.c[1] + x * F.e1[1] + y * F.e2[1], F.c[2] + x * F.e1[2] + y * F.e2[2]];
+      const l = Math.hypot(...q), k = (1 - out) / l + out;
+      return q.map((v) => v * k);
+    }
+  </script>
+  <script type="module">
+    {
+      // look along the root face's normal (where the net ends up), turned by the view sliders
+      const R = I.faces[net.root], r = Math.PI / 180;
+      const rot = (v, axis, a) => {
+        const c = Math.cos(a), s = Math.sin(a), d = axis[0] * v[0] + axis[1] * v[1] + axis[2] * v[2];
+        const x = [axis[1] * v[2] - axis[2] * v[1], axis[2] * v[0] - axis[0] * v[2], axis[0] * v[1] - axis[1] * v[0]];
+        return v.map((vi, i) => vi * c + x[i] * s + axis[i] * d * (1 - c));
+      };
+      let d = rot(R.c, R.e2, look.yaw * r);
+      const right0 = rot(R.e1, R.e2, look.yaw * r);
+      d = rot(d, right0, -look.pitch * r);
+      const up = rot(R.e2, right0, -look.pitch * r), right = right0;
+      const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      const cam = (p) => [dot(p, right), dot(p, up), dot(p, d)];
+
+      const height = 560, ctx = document.createElement("canvas").getContext("2d"), dpr = devicePixelRatio;
+      ctx.canvas.width = width * dpr; ctx.canvas.height = height * dpr; ctx.canvas.style.width = `${width}px`;
+      ctx.scale(dpr, dpr);
+      // faces back to front, filled by how squarely they face the eye
+      const faces = I.faces.map((_, f) => {
+        const ring = edges[f].map(([x, y]) => cam(where(f, x, y)));
+        const [a, b, c] = ico.corners(I, f).map(([x, y]) => cam(where(f, x, y)));
+        const n = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+        return {f, ring, depth: d3.mean(ring, (q) => q[2]), front: n > 0};
+      }).sort((p, q) => p.depth - q.depth);
+      const all = faces.flatMap((F) => F.ring);
+      const xs = d3.extent(all, (q) => q[0]), ys = d3.extent(all, (q) => q[1]);
+      const s = 0.92 * Math.min(width / (xs[1] - xs[0]), height / (ys[1] - ys[0]));
+      const X = (q) => width / 2 + s * (q[0] - (xs[0] + xs[1]) / 2), Y = (q) => height / 2 - s * (q[1] - (ys[0] + ys[1]) / 2);
+      for (const F of faces) {
+        ctx.beginPath(); F.ring.forEach((q, i) => (i ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q))));
+        ctx.fillStyle = F.front ? "#dfe8f3" : "#c9c2b3"; ctx.globalAlpha = 0.92; ctx.fill();
+        ctx.globalAlpha = 1; ctx.strokeStyle = "#8a96a8"; ctx.lineWidth = 0.8; ctx.stroke();
+        ctx.strokeStyle = F.front ? "#1f5fa8" : "#8a7d66"; ctx.lineWidth = 1; ctx.beginPath();
+        for (const run of coast) if (run.f === F.f) run.pts.forEach(([x, y], i) => { const q = cam(where(F.f, x, y)); i ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q)); });
+        ctx.stroke();
+      }
+      display(ctx.canvas);
+    }
+  </script>
+  <script type="text/markdown">
+    ## The net, flat
+
+    Laid flat, each face sits in the root face's plane by an affine map from its own gnomonic
+    plane, `netAffines`. Here are the coefficients of the first few faces: a 2D map of the whole
+    globe is then one gnomonic projection and one affine per face.
+  </script>
+  <script type="module">
+    Inputs.table(ico.netAffines(I, net.parent, hinge).map((a, f) => ({face: f, parent: net.parent[f], a: a[0], b: a[1], c: a[2], d: a[3], e: a[4], f_: a[5]})))
+  </script>
+</notebook>
