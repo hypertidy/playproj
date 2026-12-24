@@ -6,6 +6,7 @@
 <title>playproj: Voxel gallery</title>
 <meta name="description" content="A gallery of voxel blocks from the Voxels page: kunanyi from a 2 m DEM, Heard Island with imagery, Mauna Kea at true scale, Challenger Deep, and the cell systems at Ross Island, each live and embeddable.">
 <link rel="stylesheet" href="css/app.css">
+<script src="js/theme.js"></script>
 <script src="js/mobile.js" defer></script>
 <style>
   #app.gallery { grid-template-columns: 1fr 380px; }
@@ -16,17 +17,17 @@
   .now p { margin: 0 0 8px; color: var(--muted); }
   .now .buttons { display: flex; gap: 8px; flex-wrap: wrap; }
   .now .buttons a, .now .buttons button {
-    font: inherit; color: var(--text); background: #1a2338; border: 1px solid var(--line);
+    font: inherit; color: var(--text); background: var(--btn); border: 1px solid var(--line);
     border-radius: 6px; padding: 5px 10px; text-decoration: none; cursor: pointer;
   }
   #list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
   #list button {
     display: block; width: 100%; text-align: left; font: inherit; color: var(--text);
-    background: #121a2c; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer;
+    background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer;
   }
   #list button span { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
-  #list li.on button { border-color: var(--accent); background: #1a2338; }
-  #list button:hover { border-color: #3a4a68; }
+  #list li.on button { border-color: var(--accent); background: var(--btn); }
+  #list button:hover { border-color: var(--btn-line); }
   @media (max-width: 800px) {
     #app.gallery { grid-template-columns: 1fr; grid-template-rows: auto auto; height: auto; }
     #gstage { height: 75vh; }

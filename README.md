@@ -1742,6 +1742,12 @@ index.html#v=0.75&lat=-42&lon=147&w=2&rays=200&cam=4.6,2.6,6.2,0,0.5,0
 Add `?embed=1` for a compact view to put in an iframe; the "Copy embed code"
 button writes the snippet for the current view.
 
+Every page has a Light mode / Dark mode button at the top of its panel; the
+choice is remembered across pages (`js/theme.js`). Light mode changes the
+panel, the pages list and the guide; the views keep their dark background,
+which their colours were chosen against. `?theme=light` or `?theme=dark` in
+the address sets it for one visit, for example in an embed.
+
 ## Affine
 
 `affine.html` is the six-number geotransform that puts an image's columns and
