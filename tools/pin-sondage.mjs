@@ -27,6 +27,9 @@ for (const [page, script] of [["fourd.html", "js/fourd-page.js"], ["cutaway.html
   swap(/<title>sondage: /, "title", "<title>playproj: ");
   swap(/<script type="module" src="js\/[a-z-]+\.js"><\/script>/, "script",
     `<!-- the page is sondage's (https://github.com/allboa/sondage), pinned to one commit -->\n<script type="module" src="${base}/${script}"></script>`);
+  // playproj's own scripts, on every page: light mode and small screens
+  swap(/<link rel="stylesheet" href="css\/app\.css">/, "stylesheet",
+    [`<link rel="stylesheet" href="css/app.css">`, ...ours.match(/<script src="js\/(theme|mobile)\.js"[^>]*><\/script>/g) || []].join("\n"));
   swap(/>Open the full page</, "open-full", ">Open in playproj<");
   swap(/<h1>sondage<\/h1>/, "h1", "<h1>playproj</h1>");
   swap(/<nav class="pages">.*<\/nav>/, "nav", one(ours, /<nav class="pages">.*<\/nav>/, "playproj nav"));
