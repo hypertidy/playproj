@@ -12,13 +12,15 @@
 <script type="importmap">
 {
   "imports": {
+    "icechunk-js": "https://cdn.jsdelivr.net/npm/icechunk-js@0.6.0/+esm",
+    "zarrita": "https://cdn.jsdelivr.net/npm/zarrita@0.7.5/+esm",
     "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
   }
 }
 </script>
 <!-- the page is sondage's (https://github.com/allboa/sondage), pinned to one commit -->
-<script type="module" src="https://cdn.jsdelivr.net/gh/allboa/sondage@3121d7f6a8305858352ceba5246a513c8c9d2d17/js/cutaway-page.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/gh/allboa/sondage@6738d6bd1b1286963b3aba215a23a3dc6098a807/js/cutaway-page.js"></script>
 </head>
 <body class="cutaway">
 <div id="app">
@@ -90,11 +92,12 @@
         <label><input id="unc" type="checkbox"> bed uncertainty</label>
         <label title="Lay the printed IBCSO chart over the ice and the sea floor of the block"><input id="chart" type="checkbox"> IBCSO chart</label>
         <label title="Where the ice is taken off, colour the bed by its height: blue-green below sea level, brown above"><input id="tint" type="checkbox"> bed by height</label>
-        <label title="Hang the radargram along the track it was flown, where that crosses the block"><input id="radar" type="checkbox"> radargram</label>
+        <label title="Hang the radargrams along the tracks they were flown, where those cross the block"><input id="radar" type="checkbox"> radargrams</label>
       </div>
       <div class="buttons">
         <button id="csv" type="button" class="small">Download the section (CSV)</button>
         <button id="reset-view" type="button" class="small">Reset view</button>
+        <button id="section-all" type="button" class="small" disabled>Whole section</button>
       </div>
       <p id="status" class="status" role="status"></p>
     </section>
@@ -129,13 +132,17 @@
           basin with the ice taken off towards the coast; the other runs inland from the Cook Ice Shelf, its main
           outlet. The sea floor off Cook has hardly been sounded, so its shape there, in the chart and the grids
           alike, is mostly interpolated.</p>
-        <p>The radargram is what the grids are made from: echoes from an aircraft's ice-penetrating radar, here
-          flight W54 of the 2005-06 WISE-ISODYN survey across the Wilkes Subglacial Basin. The dark line at the
-          bottom is the bed; the fainter ones above it are layers within the ice. It hangs where the aircraft
-          flew, and one of the lines is laid along that flight, so the section shows the echo, the bed picked
+        <p>Radargrams are what the grids are made from: echoes from an aircraft's ice-penetrating radar, here
+          four flights of the 2005-06 WISE-ISODYN survey across the Wilkes Subglacial Basin. The dark line at the
+          bottom is the bed; the fainter ones above it are layers within the ice. Each hangs where the aircraft
+          flew. One line of the list stands all four side by side, about 44 km apart (the survey flew legs every
+          9 km or so between them), and two of the lines are laid along flight W54, so the section shows the echo, the bed picked
           from it (dashed magenta) and Bedmap3's bed together. Depth is from travel time at 168 m per microsecond with
           10 m for firn, and the usual fading with depth is taken off, so shades compare along a depth and not
           down it. Bedmap3 was made using these picks, so their agreement is not an independent check.</p>
+        <p>The section zooms (wheel) and pans (drag); a double click, or the button, shows it whole again. Where
+          the whole radargram is at hand (the four WISE-ISODYN flights), zooming in reads just the part in view from it, down to
+          every trace (about 26 m apart) and every sample (4 m of ice), in place of the small picture.</p>
         <p>The map zooms (wheel, pinch or the buttons) and pans (drag) down to a few kilometres across. Zoomed
           in, it reads Bedmap3's surface, bed and mask again over the view at a finer level, down to the full
           500 m, so an end can be put on a particular glacier, ridge or ice rise; the readout under the map is the
@@ -158,7 +165,7 @@
           <li>REMA v2: Howat, I. et al., Polar Geospatial Center; the 100 m, 500 m and 1 km mosaics from <a href="https://github.com/mdsumner/rema-ovr">rema-ovr</a>.</li>
           <li>GEBCO Compilation Group (2026) GEBCO 2026 Grid, <a href="https://source.coop/ausantarctic/gebco">on source.coop</a>.</li>
           <li>IBCSO v2 chart: Dorschel, B., Hehemann, L., Viquerat, S., et al. (2022) The International Bathymetric Chart of the Southern Ocean Version 2. Sci Data 9, 275 (CC BY 4.0), <a href="https://source.coop/ausantarctic/ibcso">copied to source.coop</a>.</li>
-          <li>Radargram: WISE-ISODYN flight W54, British Antarctic Survey (2005-06), processed airborne radio-echo sounding data, UK Polar Data Centre (Open Government Licence v3), <a href="https://doi.org/10.5285/70adab3d-3632-400d-9aa1-ddf2d62a11b3">doi:10.5285/70adab3d-3632-400d-9aa1-ddf2d62a11b3</a>.</li>
+          <li>Radargrams: WISE-ISODYN flights W54, W17, W26 and W19, British Antarctic Survey (2005-06), processed airborne radio-echo sounding data, UK Polar Data Centre (Open Government Licence v3), <a href="https://doi.org/10.5285/70adab3d-3632-400d-9aa1-ddf2d62a11b3">doi:10.5285/70adab3d-3632-400d-9aa1-ddf2d62a11b3</a>.</li>
           <li>Wilkes Subglacial Basin: King, M. A., Bertler, N. A. N., Anandakrishnan, S., et al. (2026) Dynamic instability of the Wilkes Subglacial Basin Ice Sheet, East Antarctica. Nat Rev Earth Environ 7, 801-819, <a href="https://doi.org/10.1038/s43017-026-00827-6">doi:10.1038/s43017-026-00827-6</a>.</li>
         </ul>
       </details>
